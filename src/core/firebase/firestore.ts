@@ -1,4 +1,6 @@
 import { getFirestore, initializeFirestore, type Firestore } from "firebase/firestore";
+
+import { errorCode } from "@/core/errors/errorCode";
 import { getFirebaseApp, getFirebaseAuth } from "@/core/firebase/client";
 
 let db: Firestore | undefined;
@@ -12,13 +14,8 @@ export function getDb(): Firestore {
   try {
     db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
   } catch (error) {
-    if (
-      typeof error !== "object" ||
-      error === null ||
-      !("code" in error) ||
-      error.code !== "failed-precondition"
-    )
-      throw error;
+    // Fast Refresh can reuse the instance initialized by the previous module.
+    if (errorCode(error, "firestore") !== "failed-precondition") throw error;
     db = getFirestore(app);
   }
   return db;

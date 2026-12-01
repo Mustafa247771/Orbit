@@ -32,10 +32,10 @@ export default function ProfileScreen() {
         rank={vm.hero.rank}
         city={vm.hero.city}
         since={vm.hero.since}
-        still={vm.deviceSettings.reduceMotion}
         photoUri={vm.avatar.photoUri}
         photoBusy={vm.avatar.busy}
         photoError={vm.avatar.error}
+        photoErrorBlocked={vm.avatar.errorBlocked}
         onChangePhoto={vm.avatar.changePhoto}
       />
 
@@ -67,13 +67,13 @@ export default function ProfileScreen() {
             settings={vm.notifications.settings}
             onToggle={vm.notifications.toggle}
             error={vm.notifications.error}
+            errorBlocked={vm.notifications.errorBlocked}
             leadMinutes={vm.settings.leadMinutes}
             onChangeLeadTime={vm.changeLeadTime}
+            observationMode={vm.settings.observationMode}
+            onChangeObservationMode={vm.changeObservationMode}
           />
-          <AppSection
-            device={vm.deviceSettings}
-            onDeviceChange={vm.updateDevice}
-          />
+          <AppSection />
         </>
       )}
       <AccountActions
@@ -96,39 +96,8 @@ export default function ProfileScreen() {
         onSave={vm.edit.save}
         onClose={vm.edit.close}
       />
-      <AddLocationSheet
-        visible={vm.locationManager.addVisible}
-        busy={vm.locationManager.busy}
-        query={vm.locationManager.query}
-        queryError={vm.locationManager.queryError}
-        results={vm.locationManager.results}
-        searched={vm.locationManager.searched}
-        pickedPlace={vm.locationManager.pickedPlace}
-        name={vm.locationManager.name}
-        nameError={vm.locationManager.nameError}
-        error={vm.locationManager.error}
-        searchSource={vm.locationManager.searchSource}
-        onClose={vm.locationManager.closeAdd}
-        onUseCurrentLocation={vm.locationManager.useCurrentLocation}
-        onChangeQuery={vm.locationManager.setQuery}
-        onSearch={vm.locationManager.search}
-        onPickPlace={vm.locationManager.pickPlace}
-        onChangeName={vm.locationManager.setName}
-        onSave={vm.locationManager.save}
-      />
-      <ManageLocationsSheet
-        visible={vm.manageLocations.visible}
-        locations={vm.manageLocations.locations}
-        saving={vm.manageLocations.saving}
-        renameNames={vm.manageLocations.renameNames}
-        renameErrors={vm.manageLocations.renameErrors}
-        error={vm.manageLocations.error}
-        onClose={vm.manageLocations.close}
-        onChangeName={vm.manageLocations.setRenameName}
-        onRename={vm.manageLocations.rename}
-        onSetDefault={vm.manageLocations.setDefault}
-        onDelete={vm.manageLocations.deleteLocation}
-      />
+      <AddLocationSheet {...vm.locationManager.sheet} />
+      <ManageLocationsSheet {...vm.manageLocations.sheet} />
       <DeleteAccountSheet
         visible={vm.deleteAccount.visible}
         method={vm.deleteAccount.method}

@@ -2,11 +2,17 @@ import { View } from "react-native";
 
 import { Card } from "@/components/ui/Card";
 import { FormMessage } from "@/components/ui/FormMessage";
+import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { SectionLabel } from "@/components/ui/SectionLabel";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { Toggle } from "@/components/ui/Toggle";
-import type { NotificationSettings } from "../model/Profile";
-import { Stepper } from "./Stepper";
+import {
+  LEAD_TIME_SEGMENTS,
+  OBSERVATION_MODE_SEGMENTS,
+  type NotificationSettings,
+  type ObservationMode,
+} from "../model/Profile";
 
 const NOTIFICATIONS = [
   {
@@ -19,14 +25,22 @@ const NOTIFICATIONS = [
     label: "NASA picture each morning",
     hint: "A reminder to view today's space picture at 09:00 local time.",
   },
+  {
+    key: "badges",
+    label: "Badges",
+    hint: "A notification when you earn a new badge.",
+  },
 ] as const;
 
 type NotificationsSectionProps = {
   settings: NotificationSettings;
   onToggle: (key: keyof NotificationSettings, value: boolean) => void;
   error: string | null;
+  errorBlocked: boolean;
   leadMinutes: number;
-  onChangeLeadTime: (direction: 1 | -1) => void;
+  onChangeLeadTime: (minutes: number) => void;
+  observationMode: ObservationMode;
+  onChangeObservationMode: (mode: ObservationMode) => void;
 };
 
 /** One switch per kind of alert, plus the reminder lead time. */
@@ -34,19 +48,18 @@ export function NotificationsSection({
   settings,
   onToggle,
   error,
+  errorBlocked,
   leadMinutes,
   onChangeLeadTime,
+  observationMode,
+  onChangeObservationMode,
 }: NotificationsSectionProps) {
   return (
     <View className="mx-5 mt-8">
       <SectionLabel title="Notifications" />
       <Card>
-        {NOTIFICATIONS.map(({ key, label, hint }, index) => (
-          <SettingRow
-            key={key}
-            label={label}
-            hint={hint}
-          >
+        {NOTIFICATIONS.map(({ key, label, hint }) => (
+          <SettingRow key={key} label={label} hint={hint}>
             <Toggle
               label={label}
               value={settings[key]}
@@ -54,16 +67,34 @@ export function NotificationsSection({
             />
           </SettingRow>
         ))}
-        <SettingRow label="Reminder lead time" hint="How early launch reminders fire" last>
-          <Stepper
-            label="reminder lead time"
-            value={`${leadMinutes} min`}
-            onDecrease={() => onChangeLeadTime(-1)}
-            onIncrease={() => onChangeLeadTime(1)}
+        <SettingRow
+          label="Observation mode"
+          hint="Naked eye: ISS pass reminders only. Telescope: your tracked satellites too."
+        />
+        <View className="px-4 pb-4">
+          <SegmentedControl
+            label="Observation mode"
+            options={OBSERVATION_MODE_SEGMENTS}
+            value={observationMode}
+            onChange={onChangeObservationMode}
           />
-        </SettingRow>
+        </View>
+        <SettingRow
+          label="Reminder lead time"
+          hint="Minutes before a launch or pass"
+          last
+        />
+        <View className="px-4 pb-4">
+          <SegmentedControl
+            label="Reminder lead time"
+            options={LEAD_TIME_SEGMENTS}
+            value={String(leadMinutes)}
+            onChange={(minutes) => onChangeLeadTime(Number(minutes))}
+          />
+        </View>
       </Card>
       <FormMessage className="mt-3">{error}</FormMessage>
+      <OpenSettingsButton blocked={errorBlocked} className="mt-3" />
     </View>
   );
 }

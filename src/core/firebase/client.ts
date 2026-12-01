@@ -1,14 +1,14 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import * as FirebaseAuth from "firebase/auth";
 
-import { errorCode } from "@/features/auth/model/authErrors";
+import { errorCode } from "@/core/errors/errorCode";
+import { secureSessionStore } from "./secureSessionStore";
 
 // Firebase exposes this function in its native bundle, but omits it from
 // the shared TypeScript declarations. Keep that typing bridge local.
 const { getReactNativePersistence } = FirebaseAuth as typeof FirebaseAuth & {
   getReactNativePersistence(
-    storage: typeof AsyncStorage,
+    storage: typeof secureSessionStore,
   ): FirebaseAuth.Persistence;
 };
 
@@ -45,7 +45,7 @@ export function getFirebaseAuth(): FirebaseAuth.Auth {
 
   try {
     auth = FirebaseAuth.initializeAuth(firebaseApp, {
-      persistence: getReactNativePersistence(AsyncStorage),
+      persistence: getReactNativePersistence(secureSessionStore),
     });
   } catch (error) {
     // Fast Refresh can reuse an Auth instance from the previous module.

@@ -15,7 +15,6 @@ module.exports = {
   pale: "#D7E2F5",
   haze: "#A8B6CE",
   mist: "#8091AA",
-  dusk: "#71819B",
   // Accents.
   mint: "#7CF3C5",
   violet: "#AB9EFF",

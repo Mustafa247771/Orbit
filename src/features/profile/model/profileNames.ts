@@ -1,7 +1,7 @@
 type NameSource = { displayName: string | null; email: string | null };
 
 // The part of an email before the @.
-export function emailLocalPart(email: string | null): string {
+function emailLocalPart(email: string | null): string {
   return email ? (email.split("@")[0] ?? "").trim() : "";
 }
 

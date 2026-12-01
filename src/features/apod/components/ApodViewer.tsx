@@ -1,20 +1,10 @@
 import { Image } from "expo-image";
-import { useState } from "react";
 import { Modal, Text, View } from "react-native";
 import {
   GestureDetector,
   GestureHandlerRootView,
-  usePanGesture,
-  usePinchGesture,
-  useSimultaneousGestures,
-  useTapGesture,
 } from "react-native-gesture-handler";
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/Button";
@@ -23,6 +13,7 @@ import { Label } from "@/components/ui/Label";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { useReduceMotion } from "@/core/preferences";
+import { useApodViewerViewModel } from "../viewmodels/useApodViewerViewModel";
 import type { ApodEntry } from "../model/Apod";
 
 export type ApodViewerProps = {
@@ -40,112 +31,22 @@ function ZoomImage({
   fallbackUri: string | null;
   title: string;
 }) {
-  const [source, setSource] = useState(uri);
-  const reduceMotion = useReduceMotion();
-  const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
-  const scale = useSharedValue(1);
-  const startScale = useSharedValue(1);
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-  const startX = useSharedValue(0);
-  const startY = useSharedValue(0);
-  const width = useSharedValue(0);
-  const height = useSharedValue(0);
-  const enabled = status === "ready";
-
-  const pinch = usePinchGesture({
-    enabled,
-    onActivate: () => {
-      "worklet";
-      cancelAnimation(scale);
-      cancelAnimation(x);
-      cancelAnimation(y);
-      startScale.set(scale.get());
-    },
-    onUpdate: (event) => {
-      "worklet";
-      const next = Math.max(1, Math.min(4, startScale.get() * event.scale));
-      scale.set(next);
-      const maxX = (width.get() * (next - 1)) / 2;
-      const maxY = (height.get() * (next - 1)) / 2;
-      x.set(Math.max(-maxX, Math.min(maxX, x.get())));
-      y.set(Math.max(-maxY, Math.min(maxY, y.get())));
-    },
-  });
-  const pan = usePanGesture({
-    enabled,
-    maxPointers: 1,
-    onActivate: () => {
-      "worklet";
-      cancelAnimation(x);
-      cancelAnimation(y);
-      startX.set(x.get());
-      startY.set(y.get());
-    },
-    onUpdate: (event) => {
-      "worklet";
-      const maxX = (width.get() * (scale.get() - 1)) / 2;
-      const maxY = (height.get() * (scale.get() - 1)) / 2;
-      x.set(Math.max(-maxX, Math.min(maxX, startX.get() + event.translationX)));
-      y.set(Math.max(-maxY, Math.min(maxY, startY.get() + event.translationY)));
-    },
-  });
-  const doubleTap = useTapGesture({
-    enabled,
-    numberOfTaps: 2,
-    onActivate: () => {
-      "worklet";
-      const next = scale.get() > 1 ? 1 : 2.5;
-      scale.set(reduceMotion ? next : withTiming(next, { duration: 180 }));
-      x.set(0);
-      y.set(0);
-    },
-  });
-  const gesture = useSimultaneousGestures(pinch, pan, doubleTap);
-  const transform = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: x.get() },
-      { translateY: y.get() },
-      { scale: scale.get() },
-    ],
-  }));
-  const zoom = (next: number) => {
-    cancelAnimation(scale);
-    scale.set(reduceMotion ? next : withTiming(next, { duration: 180 }));
-    x.set(0);
-    y.set(0);
-  };
+  const viewer = useApodViewerViewModel(uri, fallbackUri);
 
   return (
     <View className="flex-1">
-      <View
-        className="flex-1 overflow-hidden"
-        onLayout={({ nativeEvent: { layout } }) => {
-          width.set(layout.width);
-          height.set(layout.height);
-          x.set(0);
-          y.set(0);
-        }}
-      >
-        {status !== "error" ? (
-          <GestureDetector gesture={gesture} touchAction="none">
-            <Animated.View className="h-full w-full" style={transform}>
+      <View className="flex-1 overflow-hidden" onLayout={viewer.onLayout}>
+        {viewer.status !== "error" ? (
+          <GestureDetector gesture={viewer.gesture} touchAction="none">
+            <Animated.View className="h-full w-full" style={viewer.transform}>
               <Image
-                source={{ uri: source }}
+                source={{ uri: viewer.source }}
                 contentFit="contain"
                 transition={0}
                 accessibilityLabel={title}
                 className="h-full w-full"
-                onLoad={() => setStatus("ready")}
-                onError={() => {
-                  if (fallbackUri && source !== fallbackUri) {
-                    setSource(fallbackUri);
-                    return;
-                  }
-                  setStatus("error");
-                }}
+                onLoad={viewer.onLoad}
+                onError={viewer.onError}
               />
             </Animated.View>
           </GestureDetector>
@@ -155,7 +56,7 @@ function ZoomImage({
             message="Close the viewer and try again when the image is available."
           />
         )}
-        {status === "loading" ? (
+        {viewer.status === "loading" ? (
           <View
             pointerEvents="none"
             className="absolute inset-0 items-center justify-center gap-3 bg-space"
@@ -176,15 +77,15 @@ function ZoomImage({
             label="Zoom in"
             variant="outline"
             tone="cyan"
-            disabled={!enabled}
-            onPress={() => zoom(2.5)}
+            disabled={!viewer.enabled}
+            onPress={() => viewer.zoom(2.5)}
           />
           <Button
             label="Reset view"
             variant="ghost"
             tone="cyan"
-            disabled={!enabled}
-            onPress={() => zoom(1)}
+            disabled={!viewer.enabled}
+            onPress={() => viewer.zoom(1)}
           />
         </View>
       </View>

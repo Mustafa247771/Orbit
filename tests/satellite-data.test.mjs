@@ -1,6 +1,8 @@
+import "./helpers/register-source-aliases.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseElements } from "../src/core/satellites/SatelliteData.ts";
+const { parseElements } =
+  await import("../src/core/satellites/SatelliteData.ts");
 
 const iss = () => ({
   OBJECT_NAME: "  ISS (ZARYA)  ",
@@ -8,7 +10,7 @@ const iss = () => ({
   EPOCH: "2024-05-01T12:00:00.000000",
   MEAN_MOTION: "15.50000000",
   ECCENTRICITY: "0.0005000",
-  INCLINATION: 51.6400,
+  INCLINATION: 51.64,
   RA_OF_ASC_NODE: 120.5,
   ARG_OF_PERICENTER: 80.25,
   MEAN_ANOMALY: 279.9,
@@ -63,4 +65,27 @@ test("rejects non-object input", () => {
   for (const bad of [null, undefined, "iss", 42, [iss()]]) {
     assert.equal(parseElements(bad), null);
   }
+});
+
+test("accepts low and six-digit NORAD identifiers", () => {
+  for (const id of ["00016", "100001"]) {
+    assert.equal(
+      parseElements({ ...iss(), NORAD_CAT_ID: id }).NORAD_CAT_ID,
+      Number(id),
+    );
+  }
+});
+
+test("rejects truncated responses and unusable orbital values", () => {
+  assert.equal(parseElements("1 25544\n2 25544"), null);
+  for (const patch of [
+    { MEAN_MOTION: 0 },
+    { MEAN_MOTION: -1 },
+    { ECCENTRICITY: -0.1 },
+    { ECCENTRICITY: 1 },
+    { INCLINATION: -1 },
+    { INCLINATION: 181 },
+    { BSTAR: Infinity },
+  ])
+    assert.equal(parseElements({ ...iss(), ...patch }), null);
 });

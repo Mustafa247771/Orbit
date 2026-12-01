@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import type { SavedLocation } from "../model/Profile";
+import { PROFILE_NOT_READY, type SavedLocation } from "../model/Profile";
 import { validateLocationInput } from "../model/profileValidation";
 import {
   removeLocation,
@@ -48,7 +48,7 @@ export function useManageLocations() {
   async function persist(next: SavedLocation[]) {
     if (active.current) return false;
     if (!account.profile) {
-      setError("Your profile is not ready. Sign in and try again.");
+      setError(PROFILE_NOT_READY);
       return false;
     }
     const token = ++request.current;
@@ -120,17 +120,20 @@ export function useManageLocations() {
   }
 
   return {
-    locations,
-    visible,
-    saving,
-    renameNames,
-    renameErrors,
-    error,
     open,
-    close,
-    setRenameName,
-    rename,
-    setDefault,
-    deleteLocation,
+    // Everything ManageLocationsSheet needs, in its own prop names.
+    sheet: {
+      visible,
+      locations,
+      saving,
+      renameNames,
+      renameErrors,
+      error,
+      onClose: close,
+      onChangeName: setRenameName,
+      onRename: rename,
+      onSetDefault: setDefault,
+      onDelete: deleteLocation,
+    },
   };
 }

@@ -1,38 +1,36 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { communityErrorMessage } from "../model/communityErrors";
-import { communityRepository } from "../model/communityRepository";
 import type { CommunityPost, FeedScope } from "../model/communityTypes";
 import { readFeedCache, writeFeedCache } from "../model/feedCache";
-import { neighbourCells } from "../model/geoCells";
-import { isFeedOfflineError, mergeFeedPosts } from "./feedPolicy";
-import { useResetOnUid } from "./useResetOnUid";
+import { isFeedOfflineError, mergeFeedPosts } from "../model/feedPolicy";
+import { loadFeedPage } from "../model/loadFeedPage";
 
+type Busy = "load" | "refresh" | "more" | null;
+// `queryKey` names the scope inputs (location, followed observers) the state was loaded for.
 type FeedState = {
+  queryKey: string;
   posts: CommunityPost[];
   cursor: string | null;
-  loading: boolean;
-  refreshing: boolean;
-  loadingMore: boolean;
+  busy: Busy;
   offline: boolean;
   error: string | null;
   updatedAt: number;
-  location: string;
   cacheReady: boolean;
 };
 const initial: FeedState = {
+  queryKey: "",
   posts: [],
   cursor: null,
-  loading: true,
-  refreshing: false,
-  loadingMore: false,
+  busy: "load",
   offline: false,
   error: null,
   updatedAt: 0,
-  location: "",
   cacheReady: false,
 };
+const STALE_MS = 60_000;
+
 type FeedQuery = {
   uid: string | null;
   scope: FeedScope;
@@ -52,149 +50,151 @@ export function useFeedPages({
   ready,
   followingError,
 }: FeedQuery) {
-  const key = `${uid}:${scope}`;
-  const [states, setStates] = useState<Record<string, FeedState>>({});
-  const state = states[key] ?? initial;
+  const key =
+    scope === "nearby"
+      ? `nearby:${latitude}:${longitude}`
+      : scope === "following"
+        ? `following:${[...followingIds].sort().join(",")}`
+        : "global";
+  const [states, setStates] = useState<Partial<Record<FeedScope, FeedState>>>(
+    {},
+  );
+  const stored = states[scope];
+  const state = stored?.queryKey === key ? stored : initial;
+
+  // `settling` updates only apply while the scope still shows the query they were made for.
   const update = useCallback(
-    (change: Partial<FeedState> | ((state: FeedState) => Partial<FeedState>)) => {
+    (
+      change: (state: FeedState) => Partial<FeedState>,
+      settling = false,
+    ) => {
       setStates((current) => {
-        const before = current[key] ?? initial;
+        const before = current[scope];
+        if (settling && before?.queryKey !== key) return current;
+        const base = before?.queryKey === key ? before : initial;
         return {
           ...current,
-          [key]: { ...before, ...(typeof change === "function" ? change(before) : change) },
+          [scope]: { ...base, queryKey: key, ...change(base) },
         };
       });
     },
-    [key],
+    [scope, key],
   );
-  const setPosts = useCallback(
-    (change: (posts: CommunityPost[]) => CommunityPost[]) => {
-      update((current) => ({ posts: change(current.posts), cacheReady: true }));
-    },
-    [update],
-  );
-  const setError = useCallback((error: string | null) => update({ error }), [update]);
-  const pagingRef = useRef(false);
-  const generationRef = useResetOnUid(key, () => {
-    pagingRef.current = false;
-  });
-  const locationKey = `${latitude}:${longitude}`;
 
-  const request = useCallback(
-    async (more = false, pull = false) => {
-      if (!ready || followingError || (more && pagingRef.current)) return;
-      const token = more ? generationRef.current : ++generationRef.current;
-      const requestedPosts = state.posts;
-      pagingRef.current = true;
-      update({
-        error: null,
-        loading: !more && !pull && !state.posts.length,
-        refreshing: pull,
-        loadingMore: more,
-      });
+  const run = useCallback(
+    async (mode: Exclude<Busy, null>) => {
+      if (!ready || followingError || (state.queryKey === key && state.busy && mode !== "load"))
+        return;
+      const requested = state.posts;
+      update(() => ({ busy: mode, error: null }));
+      const location =
+        latitude !== undefined && longitude !== undefined
+          ? { latitude, longitude }
+          : null;
       if (
         !uid ||
-        (scope === "nearby" && latitude === undefined) ||
+        (scope === "nearby" && !location) ||
         (scope === "following" && !followingIds.length)
       ) {
-        pagingRef.current = false;
-        update({ loading: false, refreshing: false, loadingMore: false });
+        update(() => ({ posts: [], cursor: null, busy: null, updatedAt: Date.now() }), true);
         return;
       }
       try {
-        const page = await communityRepository.listPosts(scope, {
+        const page = await loadFeedPage(scope, {
           uid,
-          cursor: more ? state.cursor : null,
-          followingUids: followingIds,
-          cells:
-            latitude !== undefined && longitude !== undefined
-              ? neighbourCells(latitude, longitude)
-              : [],
+          cursor: mode === "more" ? state.cursor : null,
+          followingIds,
+          location,
         });
-        if (token !== generationRef.current) return;
-        update((current) => ({
-          // Preserve local edits made while this page was loading.
-          posts: mergeFeedPosts(
-            more ? current.posts : current.posts.filter((post) => !requestedPosts.includes(post)),
-            page.posts,
-          ),
-          cursor: page.cursor,
-          offline: false,
-          error: null,
-          updatedAt: Date.now(),
-          location: locationKey,
-          cacheReady: true,
-        }));
-      } catch (failure) {
-        if (token !== generationRef.current) return;
-        const error = communityErrorMessage(failure);
-        if (more || !isFeedOfflineError(failure)) {
-          update(more ? { error } : { error, offline: false });
-          return;
-        }
-        const saved = await readFeedCache(uid, scope).catch(() => []);
-        if (token === generationRef.current)
-          update((current) => ({
-            posts: current.posts.length ? current.posts : saved,
-            offline: true,
-            error,
+        update(
+          (current) => ({
+            // Keep edits made while the page was loading; replace what it already covers.
+            posts: mergeFeedPosts(
+              mode === "more"
+                ? current.posts
+                : current.posts.filter((post) => !requested.includes(post)),
+              page.posts,
+            ),
+            cursor: page.cursor,
+            busy: null,
+            offline: false,
+            updatedAt: Date.now(),
             cacheReady: true,
-          }));
-      } finally {
-        if (token === generationRef.current) {
-          pagingRef.current = false;
-          update({ loading: false, refreshing: false, loadingMore: false });
-        }
+          }),
+          true,
+        );
+      } catch (failure) {
+        const error = communityErrorMessage(failure);
+        const offline = mode !== "more" && isFeedOfflineError(failure);
+        // A failed read of the saved copy only means there is nothing to show.
+        const saved = offline ? await readFeedCache(uid, scope).catch(() => []) : [];
+        update(
+          (current) => ({
+            posts: offline && !current.posts.length ? saved : current.posts,
+            busy: null,
+            offline,
+            error,
+            updatedAt: Date.now(),
+            cacheReady: current.cacheReady || offline,
+          }),
+          true,
+        );
       }
     },
     [
       ready,
       followingError,
-      generationRef,
+      state,
+      key,
       update,
-      state.posts,
-      state.cursor,
       uid,
       scope,
       latitude,
       longitude,
       followingIds,
-      locationKey,
     ],
   );
 
-  const latest = useRef({ request, state });
-  useLayoutEffect(() => {
-    latest.current = { request, state };
-  });
+  const setPosts = useCallback(
+    (change: (posts: CommunityPost[]) => CommunityPost[]) =>
+      update((current) => ({ posts: change(current.posts), cacheReady: true })),
+    [update],
+  );
+  const setError = useCallback(
+    (error: string | null) => update(() => ({ error })),
+    [update],
+  );
+
   useFocusEffect(
     useCallback(() => {
-      if (!ready || followingError) return;
-      const current = latest.current;
-      if (Date.now() - current.state.updatedAt >= 60_000 || current.state.location !== locationKey)
-        void current.request();
-      return () => {
-        generationRef.current++;
-        pagingRef.current = false;
-        update({ loading: false, refreshing: false, loadingMore: false });
-      };
-    }, [locationKey, ready, followingError, generationRef, update]),
+      if (state.busy && state.queryKey === key) return;
+      if (state.queryKey !== key || Date.now() - state.updatedAt >= STALE_MS)
+        void run("load");
+    }, [state, key, run]),
   );
 
   useEffect(() => {
+    // A failed save only costs the offline copy.
     if (uid && state.cacheReady)
       void writeFeedCache(uid, scope, state.posts).catch(() => undefined);
   }, [uid, scope, state.posts, state.cacheReady]);
 
   return {
-    state: { ...state, loading: state.loading || !ready, error: followingError ?? state.error },
+    queryKey: key,
+    state: {
+      posts: state.posts,
+      cursor: state.cursor,
+      loading: state.busy === "load" || !ready,
+      refreshing: state.busy === "refresh",
+      loadingMore: state.busy === "more",
+      offline: state.offline,
+      error: followingError ?? state.error,
+    },
     setPosts,
     setError,
-    refresh: () => {
-      void latest.current.request(false, true);
-    },
+    refresh: () => void run("refresh"),
     loadMore: () => {
-      if (state.cursor && !state.loading && !state.refreshing) void latest.current.request(true);
+      if (state.cursor && !state.busy) void run("more");
     },
   };
 }

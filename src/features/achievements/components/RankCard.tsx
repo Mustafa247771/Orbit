@@ -35,9 +35,15 @@ export function RankCard({ rank, progress, stats }: RankCardProps) {
           <Text className="font-display text-[28px] leading-[30px] text-ink">
             {rank.title}
           </Text>
-          <Label>{grouped(rank.xp)} / {grouped(rank.nextXp)} XP</Label>
+          <Label>
+            {rank.nextTitle
+              ? `${grouped(rank.xp)} / ${grouped(rank.nextXp)} XP`
+              : `${grouped(rank.xp)} XP`}
+          </Label>
           <Text className="text-[13px] leading-[18px] text-muted">
-            {grouped(rank.nextXp - rank.xp)} XP to {rank.nextTitle}
+            {rank.nextTitle
+              ? `${grouped(rank.nextXp - rank.xp)} XP to ${rank.nextTitle}`
+              : "You reached the highest rank."}
           </Text>
         </View>
       </View>

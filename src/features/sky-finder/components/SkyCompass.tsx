@@ -1,11 +1,11 @@
 import { Text, View } from "react-native";
 import Svg, {
-    Circle,
-    G,
-    Line,
-    Path,
-    Rect,
-    Text as SvgText,
+  Circle,
+  G,
+  Line,
+  Path,
+  Rect,
+  Text as SvgText,
 } from "react-native-svg";
 
 import { Tag } from "@/components/ui/Tag";
@@ -31,14 +31,15 @@ type SkyCompassProps = {
   aligned: boolean;
   guidance: string;
   targetElevation: string;
+  targetName: string;
 };
 
-/** Compass ring: the ISS marker sits where to turn, the arrow says which way. */
 export function SkyCompass({
   pointerAngle,
   aligned,
   guidance,
   targetElevation,
+  targetName,
 }: SkyCompassProps) {
   const tint = aligned ? colors.accent : colors.cyan;
   const arrowAngle = Math.max(
@@ -144,7 +145,7 @@ export function SkyCompass({
       </Svg>
 
       <View className="-mt-4">
-        <Tag label={`ISS · ${targetElevation}`} tone="cyan" />
+        <Tag label={`${targetName} · ${targetElevation}`} tone="cyan" />
       </View>
 
       <View

@@ -8,27 +8,17 @@ module.exports = defineConfig([
     ignores: ["dist/*", ".expo/*"],
   },
   {
+    // React Three Fiber props (<mesh position>, <primitive object>) are not HTML attributes.
+    files: [
+      "src/components/ui/InteractiveStarField.tsx",
+      "src/features/achievements/components/MedalCanvas.tsx",
+      "src/features/auth/components/OrbitalGateway.tsx",
+      "src/features/globe/components/*.tsx",
+      "src/features/globe/screens/EarthScreen.tsx",
+      "src/features/profile/components/HelmetAvatar.tsx",
+    ],
     rules: {
-      // React Three Fiber props (<mesh args>, <primitive object>) are not HTML attributes.
-      "react/no-unknown-property": [
-        "warn",
-        {
-          ignore: [
-            "args",
-            "attach",
-            "object",
-            "material",
-            "map",
-            "transparent",
-            "depthWrite",
-            "depthTest",
-            "renderOrder",
-            "side",
-            "intensity",
-            "visible",
-          ],
-        },
-      ],
+      "react/no-unknown-property": "off",
     },
   },
 ]);

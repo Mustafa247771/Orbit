@@ -5,6 +5,7 @@ import { notificationTarget } from "../src/core/notifications/notificationTarget
 test("allowed hrefs map to their routes", () => {
   assert.equal(notificationTarget({ href: "/apod" }), "/apod");
   assert.equal(notificationTarget({ href: "/launches" }), "/launches");
+  assert.equal(notificationTarget({ href: "/achievements" }), "/achievements");
 });
 
 test("unknown or unsafe hrefs are ignored", () => {
@@ -16,5 +17,24 @@ test("unknown or unsafe hrefs are ignored", () => {
 test("missing or garbage data is ignored", () => {
   for (const bad of [undefined, null, "/apod", 7, [], {}, { url: "/apod" }]) {
     assert.equal(notificationTarget(bad), null);
+  }
+});
+
+test("pass reminder taps open the selected satellite's passes", () => {
+  assert.equal(notificationTarget({ href: "/passes/25544" }), "/passes/25544");
+  assert.equal(notificationTarget({ href: "/passes/20580" }), "/passes/20580");
+});
+
+test("pass reminder routes reject invalid IDs and extra path content", () => {
+  for (const href of [
+    "/passes/0",
+    "/passes/-1",
+    "/passes/1.5",
+    "/passes/25544?next=/profile",
+    "/passes/25544/",
+    "/passes/abc",
+    "/passes/9007199254740992",
+  ]) {
+    assert.equal(notificationTarget({ href }), null);
   }
 });

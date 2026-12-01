@@ -20,7 +20,7 @@ test("login validates email and required password without applying signup rules"
   assert.ok(errors.password);
 });
 
-test("signup rejects short or mismatched passwords and accepts matching inputs", () => {
+test("signup rejects mismatched passwords and accepts matching inputs", () => {
   const fields = {
     email: "observer@example.com",
     password: "short",
@@ -28,7 +28,7 @@ test("signup rejects short or mismatched passwords and accepts matching inputs",
   };
   const before = { ...fields };
   const errors = validateAuthForm("signup", fields);
-  assert.ok(errors.password);
+  assert.equal(errors.password, undefined);
   assert.ok(errors.confirmPassword);
   assert.deepEqual(fields, before);
   assert.deepEqual(

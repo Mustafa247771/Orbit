@@ -1,25 +1,16 @@
-import { File, Paths } from "expo-file-system";
+import { readJsonIn, removeJsonIn, writeJsonIn } from "./jsonStore";
 
-// Returns null when the file is missing.
-export async function readJson(name: string): Promise<unknown> {
-  const file = new File(Paths.document, name);
+// Durable app data (account caches, journals, ledgers) in the document area.
 
-  return file.exists ? JSON.parse(await file.text()) : null;
+/** Null when the file is missing, unreadable or not valid JSON. */
+export function readJson(name: string): Promise<unknown> {
+  return readJsonIn("document", name);
 }
 
-// Write to a temporary file first so a crash never leaves a half-written file.
-export async function writeJson(name: string, value: unknown): Promise<void> {
-  const file = new File(Paths.document, name);
-  const temporary = new File(Paths.document, `${name}.tmp`);
-
-  temporary.create({ overwrite: true, intermediates: true });
-  await temporary.write(JSON.stringify(value));
-  await temporary.move(file, { overwrite: true });
+export function writeJson(name: string, value: unknown): Promise<void> {
+  return writeJsonIn("document", name, value);
 }
 
-// Deleting a file that is not there is fine.
-export async function removeJson(name: string): Promise<void> {
-  const file = new File(Paths.document, name);
-
-  if (file.exists) file.delete();
+export function removeJson(name: string): Promise<void> {
+  return removeJsonIn("document", name);
 }

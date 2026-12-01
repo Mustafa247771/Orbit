@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { RefreshControl } from "react-native";
 import type Animated from "react-native-reanimated";
 
 import { Footnote } from "@/components/ui/Footnote";
@@ -7,7 +6,6 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { StateMessage } from "@/components/ui/StateMessage";
-import colors from "@/theme/colors";
 import { ApodDatePickerSheet } from "../components/ApodDatePickerSheet";
 import { ApodDetails } from "../components/ApodDetails";
 import { ApodSavedSheet } from "../components/ApodSavedSheet";
@@ -30,14 +28,7 @@ export default function ApodScreen() {
     <>
       <StarryScreen
         scrollRef={scrollRef}
-        refreshControl={
-          <RefreshControl
-            refreshing={vm.refresh.refreshing}
-            onRefresh={vm.refresh.onRefresh}
-            tintColor={colors.cyan}
-            colors={[colors.cyan]}
-          />
-        }
+        refresh={vm.refresh}
       >
         <ScreenHeader
           tone="cyan"

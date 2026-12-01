@@ -11,8 +11,17 @@ export function selectionHaptic(): void {
   run(() => Haptics.selectionAsync());
 }
 
+const IMPACT = {
+  light: Haptics.ImpactFeedbackStyle.Light,
+  medium: Haptics.ImpactFeedbackStyle.Medium,
+};
+
+export function impactHaptic(strength: keyof typeof IMPACT): void {
+  run(() => Haptics.impactAsync(IMPACT[strength]));
+}
+
 export function tapHaptic(): void {
-  run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+  impactHaptic("light");
 }
 
 export function successHaptic(): void {

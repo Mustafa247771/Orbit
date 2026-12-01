@@ -1,13 +1,14 @@
+import "./helpers/register-source-aliases.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
+const {
   FEED_PAGE_SIZE,
   comparePosts,
   decodeFeedCursor,
   encodeFeedCursor,
   makeFeedPage,
   makePost,
-} from "../src/features/community/model/feedPaging.ts";
+} = await import("../src/features/community/model/feedPaging.ts");
 
 const post = (id, createdAt) => ({ id, createdAt });
 const posts = (count) =>

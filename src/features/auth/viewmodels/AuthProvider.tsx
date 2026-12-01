@@ -8,11 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-import {
-  currentAuthUser,
-  observeAuthState,
-  type AuthUser,
-} from "../model/AuthService";
+import { observeAuthState, type AuthUser } from "../model/AuthService";
 import { authErrorMessage } from "../model/authErrors";
 
 type AuthState = {
@@ -23,8 +19,8 @@ type AuthState = {
 
 type AuthContextValue = AuthState & {
   canAccessAccount: boolean;
-  /** Re-reads the Firebase user, e.g. after a name change. */
-  refreshUser: () => void;
+  /** Shows an updated user, e.g. after a name change. */
+  refreshUser: (user: AuthUser) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -51,13 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const refreshUser = useCallback(() => {
-    try {
-      const user = currentAuthUser();
-      setState((current) => (user ? { ...current, user } : current));
-    } catch {
-      // Firebase is not configured, so there is no user to refresh.
-    }
+  const refreshUser = useCallback((user: AuthUser) => {
+    setState((current) => ({ ...current, user }));
   }, []);
 
   const value = useMemo(

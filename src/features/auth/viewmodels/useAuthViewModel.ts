@@ -1,7 +1,8 @@
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 
-import { authErrorMessage, errorCode } from "../model/authErrors";
+import { errorCode } from "@/core/errors/errorCode";
+import { authErrorMessage } from "../model/authErrors";
 import {
   createAccount,
   logIn,
@@ -10,12 +11,13 @@ import {
   resetPassword,
 } from "../model/AuthService";
 import {
-    validateAuthForm,
-    type AuthFieldErrors,
-    type AuthFields,
-    type AuthMode,
+  validateAuthForm,
+  type AuthFieldErrors,
+  type AuthFields,
+  type AuthMode,
 } from "../model/authValidation";
 import { useAuthSession } from "./AuthProvider";
+import { enterApp, useEnterAppWhenSignedIn } from "./useEnterApp";
 
 const COPY = {
   login: {
@@ -55,12 +57,7 @@ export function useAuthViewModel() {
   const [busy, setBusy] = useState<"email" | "google" | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
-  useEffect(() => {
-    if (session.user) {
-      router.dismissAll();
-      router.replace("./earth");
-    }
-  }, [session.user]);
+  useEnterAppWhenSignedIn();
 
   function setField(key: keyof AuthFields, value: string) {
     if (busy) return;
@@ -143,6 +140,6 @@ export function useAuthViewModel() {
     submit,
     continueWithGoogle,
     togglePassword: () => setShowPassword((value) => !value),
-    exploreGuest: () => router.replace("./earth"),
+    exploreGuest: enterApp,
   };
 }

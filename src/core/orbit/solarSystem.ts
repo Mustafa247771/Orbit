@@ -1,11 +1,11 @@
 import {
-    Body,
-    GeoVector,
-    HelioVector,
-    RotationAxis,
-    Vector,
+  Body,
+  GeoVector,
+  HelioVector,
+  RotationAxis,
+  Vector,
 } from "astronomy-engine";
-import { equatorialToScene, sunDirection } from "./sun";
+import { equatorialToScene } from "./sun";
 
 export const SKY_BODIES = [
   Body.Sun,
@@ -45,7 +45,7 @@ export function solarBodyState(body: SkyBody, date: Date) {
   toSun.z /= -length;
 
   return {
-    direction: body === Body.Sun ? sunDirection(date) : direction,
+    direction,
     distanceAu,
     north: equatorialToScene(axis.north, date),
     node: equatorialToScene(node, date),

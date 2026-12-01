@@ -4,9 +4,11 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { Label } from "@/components/ui/Label";
+import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { formatCoordinates, type Place } from "../model/LocationService";
+import { formatCoordinates } from "@/core/location/location";
+import type { Place } from "../model/LocationService";
 import { PLACE_NAME_MAX, SEARCH_QUERY_MAX } from "../model/profileValidation";
 import type { LocationsBusy } from "../viewmodels/useLocationsViewModel";
 
@@ -21,7 +23,7 @@ type AddLocationSheetProps = {
   name: string;
   nameError: string | null;
   error: string | null;
-  searchSource: string | null;
+  errorBlocked: boolean;
   onClose: () => void;
   onUseCurrentLocation: () => void;
   onChangeQuery: (value: string) => void;
@@ -42,7 +44,7 @@ export function AddLocationSheet({
   name,
   nameError,
   error,
-  searchSource,
+  errorBlocked,
   onClose,
   onUseCurrentLocation,
   onChangeQuery,
@@ -95,10 +97,6 @@ export function AddLocationSheet({
             disabled={inactive}
             variant="outline"
           />
-          <FormMessage
-            tone="muted"
-            size="xs"
-          >{searchSource ? `Search provided by ${searchSource}.` : null}</FormMessage>
           {searched && results.length === 0 ? (
             <FormMessage tone="muted">
               No places found. Try a nearby city or a more complete address.
@@ -107,24 +105,14 @@ export function AddLocationSheet({
           {results.length > 0 ? (
             <View className="gap-2">
               <Label>Choose a place</Label>
-              {results.map((place, index) => (
-                <Pressable
-                  key={`${place.latitude}-${place.longitude}-${index}`}
-                  onPress={() => onPickPlace(place)}
+              {results.map((place) => (
+                <PlaceRow
+                  key={`${place.latitude},${place.longitude}`}
+                  place={place}
+                  selected={pickedPlace === place}
                   disabled={inactive}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Choose ${place.name}`}
-                  accessibilityState={{
-                    disabled: inactive,
-                    selected: pickedPlace === place,
-                  }}
-                  className={`min-h-14 gap-1 rounded-2xl border p-4 active:opacity-60 ${pickedPlace === place ? "border-cyan bg-cyan/10" : "border-line bg-space/80"}`}
-                >
-                  <Text className="text-sm font-semibold text-ink">
-                    {place.name}
-                  </Text>
-                  <Label>{formatCoordinates(place)}</Label>
-                </Pressable>
+                  onPress={() => onPickPlace(place)}
+                />
               ))}
             </View>
           ) : null}
@@ -154,6 +142,7 @@ export function AddLocationSheet({
             </Card>
           ) : null}
           <FormMessage>{error}</FormMessage>
+          <OpenSettingsButton blocked={errorBlocked} />
           <Button
             label="Save location"
             onPress={onSave}
@@ -164,5 +153,31 @@ export function AddLocationSheet({
         </View>
       </ScrollView>
     </Sheet>
+  );
+}
+
+function PlaceRow({
+  place,
+  selected,
+  disabled,
+  onPress,
+}: {
+  place: Place;
+  selected: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`Choose ${place.name}`}
+      accessibilityState={{ disabled, selected }}
+      className={`min-h-14 gap-1 rounded-2xl border p-4 active:opacity-60 ${selected ? "border-cyan bg-cyan/10" : "border-line bg-space/80"}`}
+    >
+      <Text className="text-sm font-semibold text-ink">{place.name}</Text>
+      <Label>{formatCoordinates(place)}</Label>
+    </Pressable>
   );
 }

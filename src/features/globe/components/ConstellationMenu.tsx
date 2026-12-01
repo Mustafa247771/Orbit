@@ -1,19 +1,21 @@
+import { Label } from "@/components/ui/Label";
 import { selectionHaptic } from "@/core/preferences";
 import { router, type Href } from "expo-router";
 import { useEffect, useMemo } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import Animated, {
-    Easing,
-    Extrapolation,
-    interpolate,
-    useAnimatedProps,
-    useAnimatedStyle,
-    useSharedValue,
-    withDelay,
-    withRepeat,
-    withSequence,
-    withTiming,
-    type SharedValue,
+  cancelAnimation,
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -189,9 +191,7 @@ function ChartStar({
             <Text className="font-display text-[13px] text-ink">
               {item.label}
             </Text>
-            <Text className="font-mono text-[9px] uppercase tracking-[1.5px] text-muted">
-              {item.star}
-            </Text>
+            <Label>{item.star}</Label>
           </Pressable>
         </Animated.View>
       </View>
@@ -201,10 +201,14 @@ function ChartStar({
 
 type ConstellationMenuProps = {
   open: boolean;
+  reduceMotion: boolean;
 };
 
 /** The menu: nine stars that sit off to the right of the globe until the camera turns to them. */
-export function ConstellationMenu({ open }: ConstellationMenuProps) {
+export function ConstellationMenu({
+  open,
+  reduceMotion,
+}: ConstellationMenuProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
 
@@ -225,6 +229,11 @@ export function ConstellationMenu({ open }: ConstellationMenuProps) {
   const twinkle = useSharedValue(0);
 
   useEffect(() => {
+    if (reduceMotion) {
+      turn.set(open ? 1 : 0);
+      draw.set(open ? DRAW_END : 0);
+      return;
+    }
     turn.set(
       withTiming(open ? 1 : 0, { duration: MENU_TURN_MS, easing: turnEasing }),
     );
@@ -241,9 +250,13 @@ export function ConstellationMenu({ open }: ConstellationMenuProps) {
           ),
         ),
       );
-  }, [open, turn, draw]);
+  }, [open, turn, draw, reduceMotion]);
 
   useEffect(() => {
+    if (reduceMotion || !open) {
+      twinkle.set(0);
+      return;
+    }
     twinkle.set(
       withRepeat(
         withTiming(1, { duration: TWINKLE_MS, easing: Easing.linear }),
@@ -251,7 +264,8 @@ export function ConstellationMenu({ open }: ConstellationMenuProps) {
         false,
       ),
     );
-  }, [twinkle]);
+    return () => cancelAnimation(twinkle);
+  }, [twinkle, reduceMotion, open]);
 
   // Slide exactly as far as a star at the screen's centre moves while the camera turns,
   // so the chart looks fixed in the sky. focal = pixels per unit of tan(angle).

@@ -1,19 +1,11 @@
-import { View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
-
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StarryScreen } from "@/components/ui/StarryScreen";
+import { StateMessage } from "@/components/ui/StateMessage";
 import { BadgeSheet } from "../components/BadgeSheet";
 import { ConstellationMap } from "../components/ConstellationMap";
-import { Leaderboard } from "../components/Leaderboard";
 import { ProgressList } from "../components/ProgressList";
-import { QuizPanel } from "../components/QuizPanel";
 import { RankCard } from "../components/RankCard";
-import {
-  TABS,
-  useAchievementsViewModel,
-} from "../viewmodels/useAchievementsViewModel";
+import { useAchievementsViewModel } from "../viewmodels/useAchievementsViewModel";
 
 export default function AchievementsScreen() {
   const vm = useAchievementsViewModel();
@@ -31,38 +23,25 @@ export default function AchievementsScreen() {
         }}
       />
 
-      <RankCard rank={vm.rank} progress={vm.rankProgress} stats={vm.stats} />
-
-      <View className="mx-5 mt-6">
-        <SegmentedControl
-          label="Achievements view"
-          options={TABS}
-          value={vm.tab}
-          onChange={vm.setTab}
-          tone="gold"
+      {vm.loading ? (
+        <StateMessage loading message="Counting your stars…" />
+      ) : vm.error ? (
+        <StateMessage
+          title="Achievements unavailable"
+          message={vm.error}
+          onRetry={vm.retry}
         />
-      </View>
-
-      <Animated.View key={vm.tab} entering={FadeIn.duration(200)}>
-        {vm.tab === "badges" ? (
-          <>
-            <ConstellationMap
-              badges={vm.badges}
-              earnedCount={vm.earnedCount}
-              onSelect={vm.openBadge}
-            />
-            <ProgressList badges={vm.almostThere} onSelect={vm.openBadge} />
-          </>
-        ) : vm.tab === "leaderboard" ? (
-          <Leaderboard entries={vm.leaderboard} you={vm.you} />
-        ) : (
-          <QuizPanel
-            daily={vm.dailyQuiz}
-            past={vm.pastQuizzes}
-            onStart={() => {}}
+      ) : (
+        <>
+          <RankCard rank={vm.rank} progress={vm.rankProgress} stats={vm.stats} />
+          <ConstellationMap
+            badges={vm.badges}
+            earnedCount={vm.earnedCount}
+            onSelect={vm.openBadge}
           />
-        )}
-      </Animated.View>
+          <ProgressList badges={vm.almostThere} onSelect={vm.openBadge} />
+        </>
+      )}
 
       <BadgeSheet
         badge={vm.selected}

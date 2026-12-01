@@ -1,7 +1,7 @@
 import {
-    SKY_BODIES,
-    solarBodyState,
-    type SkyBody,
+  SKY_BODIES,
+  solarBodyState,
+  type SkyBody,
 } from "@/core/orbit/solarSystem";
 import { useTexture } from "@react-three/drei/native";
 import { useFrame } from "@react-three/fiber/native";
@@ -30,9 +30,6 @@ const SIZE: Record<SkyBody, number> = {
   Uranus: 0.01,
   Neptune: 0.01,
 };
-
-// Optional cosmetic animation. False uses calculated axial rotation.
-const PREVIEW_SPIN = false;
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -164,7 +161,7 @@ function SkyPlanet({ body, getDate }: Props & { body: SkyBody }) {
     [model],
   );
 
-  useFrame(({ camera, clock }) => {
+  useFrame(({ camera }) => {
     const group = root.current;
     if (!group) return;
 
@@ -195,11 +192,7 @@ function SkyPlanet({ body, getDate }: Props & { body: SkyBody }) {
     const node = state.node;
     y.current.set(north.x, north.y, north.z).normalize();
 
-    let spin = state.spin;
-    if (PREVIEW_SPIN) {
-      const sign = body === "Venus" || body === "Uranus" ? -1 : 1;
-      spin += sign * clock.getElapsedTime() * 0.08;
-    }
+    const spin = state.spin;
 
     x.current
       .set(node.x, node.y, node.z)

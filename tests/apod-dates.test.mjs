@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   FIRST_APOD_DATE,
   addDays,
-  msUntilNextEasternDay,
   easternToday,
   isValidIsoDate,
   monthGrid,
@@ -46,18 +45,6 @@ test("easternToday: without Intl it uses the UTC date minus one day", () => {
   } finally {
     Intl.DateTimeFormat = original;
   }
-});
-
-test("msUntilNextEasternDay: counts down to Eastern midnight, DST included", () => {
-  const HOUR = 3_600_000;
-  assert.equal(msUntilNextEasternDay(at("2024-07-04T03:00:00Z")), HOUR);
-  assert.equal(msUntilNextEasternDay(at("2024-07-04T03:59:00Z")), 60_000);
-  assert.equal(msUntilNextEasternDay(at("2024-07-04T04:00:00Z")), 24 * HOUR);
-  assert.equal(msUntilNextEasternDay(at("2024-01-15T04:30:00Z")), 30 * 60_000);
-  // Spring forward: 2024-03-10 lasts 23 hours (05:00Z to 04:00Z).
-  assert.equal(msUntilNextEasternDay(at("2024-03-10T05:00:00Z")), 23 * HOUR);
-  // Fall back: 2024-11-03 lasts 25 hours (04:00Z to 05:00Z).
-  assert.equal(msUntilNextEasternDay(at("2024-11-03T04:00:00Z")), 25 * HOUR);
 });
 
 test("parseIsoDate / isValidIsoDate: leap days and bad dates", () => {

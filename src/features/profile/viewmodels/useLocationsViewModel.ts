@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
+import { isPermissionBlocked } from "@/core/errors/permissionBlocked";
+import { useBlockableError } from "@/core/errors/useBlockableError";
 import { currentPlace, searchPlaces, type Place } from "../model/LocationService";
-import { MAX_LOCATIONS } from "../model/Profile";
+import { MAX_LOCATIONS, PROFILE_NOT_READY } from "../model/Profile";
 import {
   PLACE_NAME_MAX,
   validateLocationInput,
@@ -20,12 +22,12 @@ export function useLocationsViewModel() {
   const [busy, setBusy] = useState<LocationsBusy>(null);
   const [query, setQueryText] = useState("");
   const [results, setResults] = useState<Place[]>([]);
-  const [searchSource, setSearchSource] = useState<string | null>(null);
+  const [searched, setSearched] = useState(false);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [pickedPlace, setPickedPlace] = useState<Place | null>(null);
   const [name, setNameText] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { message: error, blocked: errorBlocked, show: setError } = useBlockableError();
 
   useEffect(
     () => () => {
@@ -44,7 +46,7 @@ export function useLocationsViewModel() {
 
   function readyToAdd() {
     if (!account.profile) {
-      setError("Your profile is not ready. Sign in and try again.");
+      setError(PROFILE_NOT_READY);
       return false;
     }
     if (locations.length >= MAX_LOCATIONS) {
@@ -58,7 +60,7 @@ export function useLocationsViewModel() {
     if (active.current || !readyToAdd()) return;
     setQueryText("");
     setResults([]);
-    setSearchSource(null);
+    setSearched(false);
     setQueryError(null);
     setPickedPlace(null);
     setNameText("");
@@ -78,7 +80,7 @@ export function useLocationsViewModel() {
     setQueryText(value);
     setQueryError(null);
     setResults([]);
-    setSearchSource(null);
+    setSearched(false);
   }
 
   function pickPlace(place: Place) {
@@ -107,11 +109,12 @@ export function useLocationsViewModel() {
       setNameText(place.name.slice(0, PLACE_NAME_MAX));
       setNameError(null);
       setResults([]);
-      setSearchSource(null);
+      setSearched(false);
     } catch (caught) {
       if (request.current === token) {
         setError(
           caught instanceof Error ? caught.message : "Could not find your location. Try again.",
+          isPermissionBlocked(caught),
         );
       }
     } finally {
@@ -128,16 +131,17 @@ export function useLocationsViewModel() {
     changeBusy("searching");
     setError(null);
     setResults([]);
-    setSearchSource(null);
+    setSearched(false);
     try {
       const found = await searchPlaces(query);
       if (request.current !== token) return;
-      setResults(found.places);
-      setSearchSource(found.source);
+      setResults(found);
+      setSearched(true);
     } catch (caught) {
       if (request.current === token) {
         setError(
           caught instanceof Error ? caught.message : "Could not search for places. Try again.",
+          isPermissionBlocked(caught),
         );
       }
     } finally {
@@ -172,24 +176,28 @@ export function useLocationsViewModel() {
   return {
     locations,
     canAdd,
-    addVisible,
-    busy,
-    query,
-    queryError,
-    results,
-    searched: searchSource !== null,
-    pickedPlace,
-    name,
-    nameError,
     error,
-    searchSource,
     openAdd,
-    closeAdd,
-    setQuery,
-    search,
-    useCurrentLocation,
-    pickPlace,
-    setName,
-    save,
+    // Everything AddLocationSheet needs, in its own prop names.
+    sheet: {
+      visible: addVisible,
+      busy,
+      query,
+      queryError,
+      results,
+      searched,
+      pickedPlace,
+      name,
+      nameError,
+      error,
+      errorBlocked,
+      onClose: closeAdd,
+      onUseCurrentLocation: useCurrentLocation,
+      onChangeQuery: setQuery,
+      onSearch: search,
+      onPickPlace: pickPlace,
+      onChangeName: setName,
+      onSave: save,
+    },
   };
 }

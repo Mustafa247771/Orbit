@@ -1,13 +1,13 @@
 import { Image } from "expo-image";
 import colors from "@/theme/colors";
 import { IconButton } from "@/components/ui/IconButton";
+import { useReduceMotion } from "@/core/preferences";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -25,7 +25,6 @@ const tilt = (ORBIT_TILT_DEG * Math.PI) / 180;
 
 type ProfileAvatarProps = {
   initials: string;
-  still: boolean;
   photoUri?: string | null;
   photoBusy?: boolean;
   onChangePhoto: () => void;
@@ -33,14 +32,13 @@ type ProfileAvatarProps = {
 
 export function ProfileAvatar({
   initials,
-  still,
   photoUri = null,
   photoBusy = false,
   onChangePhoto,
 }: ProfileAvatarProps) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReduceMotion();
   const angle = useSharedValue(0);
-  const moving = !still && !reduceMotion;
+  const moving = !reduceMotion;
 
   const [helmetReady, setHelmetReady] = useState(false);
   const showHelmet = useCallback(() => setHelmetReady(true), []);

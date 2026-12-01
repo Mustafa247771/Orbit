@@ -44,8 +44,7 @@ export function useEditProfileViewModel() {
     savingNow.current = true;
     setSaving(true);
     try {
-      await updateDisplayName(name.trim());
-      refreshUser();
+      refreshUser(await updateDisplayName(name.trim()));
       setVisible(false);
     } catch (caught) {
       setError(authErrorMessage(caught));

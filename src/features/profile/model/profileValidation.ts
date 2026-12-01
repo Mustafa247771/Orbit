@@ -1,12 +1,12 @@
+import { flag, isRecord } from "@/core/validation/guards";
+import { lengthProblem } from "@/core/validation/length";
 import {
   CLOUD_RANGE,
   DEFAULT_ACCOUNT_SETTINGS,
-  DEFAULT_DEVICE_SETTINGS,
   ELEVATION_RANGE,
   LEAD_TIME_OPTIONS,
   MAX_LOCATIONS,
   type AccountProfile,
-  type DeviceSettings,
   type NotificationSettings,
   type NumberRange,
   type SavedLocation,
@@ -24,12 +24,7 @@ export type LocationErrors = Partial<
 >;
 
 export function validateDisplayName(name: string): string | null {
-  const length = name.trim().length;
-
-  if (length === 0) return "Enter the name you want to be known by.";
-  if (length < NAME_MIN) return `Use at least ${NAME_MIN} characters.`;
-  if (length > NAME_MAX) return `Keep your name to ${NAME_MAX} characters.`;
-  return null;
+  return lengthProblem(name, { min: NAME_MIN, max: NAME_MAX, subject: "Your name" });
 }
 
 export function validateSearchQuery(query: string): string | null {
@@ -52,10 +47,10 @@ export function validateLocationInput(
   const errors: LocationErrors = {};
   const name = input.name.trim();
 
-  if (name.length === 0) {
-    errors.name = "Give this place a name.";
-  } else if (name.length > PLACE_NAME_MAX) {
-    errors.name = `Keep the name to ${PLACE_NAME_MAX} characters.`;
+  const nameProblem = lengthProblem(name, { min: 1, max: PLACE_NAME_MAX, subject: "The place name" });
+
+  if (nameProblem) {
+    errors.name = nameProblem;
   } else if (
     existing.some(
       (place) =>
@@ -86,12 +81,6 @@ export function validateLocationInput(
   return errors;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const flag = (value: unknown, fallback: boolean) =>
-  typeof value === "boolean" ? value : fallback;
-
 // Rounds to the nearest step and keeps the number inside the range.
 export function snapToRange(
   value: unknown,
@@ -105,22 +94,6 @@ export function snapToRange(
   return Math.min(range.max, Math.max(range.min, snapped));
 }
 
-export function parseDeviceSettings(raw: unknown): DeviceSettings {
-  const source = isRecord(raw) ? raw : {};
-
-  return {
-    units:
-      source.units === "metric" || source.units === "imperial"
-        ? source.units
-        : DEFAULT_DEVICE_SETTINGS.units,
-    haptics: flag(source.haptics, DEFAULT_DEVICE_SETTINGS.haptics),
-    reduceMotion: flag(
-      source.reduceMotion,
-      DEFAULT_DEVICE_SETTINGS.reduceMotion,
-    ),
-  };
-}
-
 function parseNotifications(raw: unknown): NotificationSettings {
   const source = isRecord(raw) ? raw : {};
   const defaults = DEFAULT_ACCOUNT_SETTINGS.notifications;
@@ -129,6 +102,7 @@ function parseNotifications(raw: unknown): NotificationSettings {
     passAlerts: flag(source.passAlerts, defaults.passAlerts),
     launchReminders: flag(source.launchReminders, defaults.launchReminders),
     dailyPicture: flag(source.dailyPicture, defaults.dailyPicture),
+    badges: flag(source.badges, defaults.badges),
   };
 }
 

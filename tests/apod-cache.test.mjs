@@ -1,14 +1,15 @@
+import "./helpers/register-source-aliases.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
+const {
   MAX_CACHED_ENTRIES,
   anyEntry,
   emptyApodCache,
   freshEntry,
   mergeEntries,
   parseCache,
-} from "../src/features/apod/model/apodCache.ts";
-import { addDays } from "../src/features/apod/model/apodDates.ts";
+} = await import("../src/features/apod/model/apodCache.ts");
+const { addDays } = await import("../src/features/apod/model/apodDates.ts");
 
 const HOUR = 3_600_000;
 

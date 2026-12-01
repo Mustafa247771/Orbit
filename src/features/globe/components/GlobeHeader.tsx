@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useUtcClock } from "../viewmodels/useUtcClock";
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -6,10 +7,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/Button";
 import { FormMessage } from "@/components/ui/FormMessage";
 
-const utcClock = () => new Date().toISOString().slice(11, 16);
-
 type GlobeHeaderProps = {
   menuOpen: boolean;
+  reduceMotion: boolean;
   trackedCount: number;
   objectCount: number;
   children?: ReactNode;
@@ -21,6 +21,7 @@ type GlobeHeaderProps = {
 
 export function GlobeHeader({
   menuOpen,
+  reduceMotion,
   trackedCount,
   objectCount,
   children,
@@ -29,14 +30,7 @@ export function GlobeHeader({
   refreshing,
   onRetry,
 }: GlobeHeaderProps) {
-  const [time, setTime] = useState(utcClock);
-
-  useEffect(() => {
-    const timer = setInterval(() => setTime(utcClock()), 1000);
-
-    return () => clearInterval(timer);
-  }, []);
-
+  const time = useUtcClock();
   const title = menuOpen ? "Star chart" : "Earth";
 
   return (
@@ -47,7 +41,7 @@ export function GlobeHeader({
     >
       <Animated.View
         key={title}
-        entering={FadeIn.duration(300)}
+        entering={reduceMotion ? undefined : FadeIn.duration(300)}
         pointerEvents="box-none"
       >
         <View className="px-5 pt-2" pointerEvents="box-none">

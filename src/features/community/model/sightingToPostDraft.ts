@@ -1,5 +1,5 @@
 import type { Sighting } from "../../sightings/model/Sighting";
-import type { PostDraft } from "./communityTypes.ts";
+import type { PostDraft } from "./communityTypes";
 
 export function sightingToPostDraft(sighting: Sighting): PostDraft {
   const draft: PostDraft = {

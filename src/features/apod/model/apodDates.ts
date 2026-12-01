@@ -27,19 +27,6 @@ export function easternToday(now: Date): string {
   return formatUtc(now.getTime() - DAY_MS);
 }
 
-// Milliseconds until the Eastern date changes. Midnight in New York always falls on a
-// whole UTC hour, so the next change is found by checking the coming hour marks.
-export function msUntilNextEasternDay(now: Date): number {
-  const current = easternToday(now);
-  const HOUR = 3_600_000;
-  const first = Math.floor(now.getTime() / HOUR) * HOUR + HOUR;
-  for (let i = 0; i < 26; i++) {
-    const at = first + i * HOUR;
-    if (easternToday(new Date(at)) !== current) return at - now.getTime();
-  }
-  return DAY_MS;
-}
-
 export type IsoParts = { year: number; month: number; day: number };
 
 export function parseIsoDate(input: string): IsoParts | null {

@@ -1,131 +1,112 @@
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 
 import { validateComment } from "../model/commentValidation";
 import { communityErrorMessage } from "../model/communityErrors";
-import { communityRepository } from "../model/communityRepository";
 import type { AuthorSnapshot, PostComment } from "../model/communityTypes";
-import { useResetOnUid } from "./useResetOnUid";
+import {
+  addComment,
+  deleteComment,
+  listComments,
+} from "../model/FirestoreCommunityRepository";
+
+type Thread = {
+  postId: string;
+  items: PostComment[];
+  loading: boolean;
+  error: string | null;
+};
 
 export function useComments(
   author: AuthorSnapshot | null,
   onCountChange: (id: string, delta: number) => void,
 ) {
-  const [postId, setPostId] = useState<string | null>(null);
-  const [items, setItems] = useState<PostComment[]>([]);
+  const [thread, setThread] = useState<Thread | null>(null);
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
-  const guard = useRef(false);
-  const deleting = useRef(new Set<string>());
-  const uid = author?.uid;
-  const generationRef = useResetOnUid(uid, () => {
-    setPostId(null);
-    setItems([]);
-    setText("");
-    setError(null);
-    setInputError(null);
-    setLoading(false);
-    setBusy(false);
-    guard.current = false;
-    deleting.current = new Set();
-  });
 
-  const close = useCallback(() => {
-    if (guard.current || deleting.current.size) return;
-    generationRef.current++;
-    setPostId(null);
-    setText("");
-    setError(null);
-    setInputError(null);
-  }, [generationRef]);
+  // A slow answer for a thread the user already left must not change the one now open.
+  const patch = (postId: string, change: (thread: Thread) => Partial<Thread>) =>
+    setThread((current) =>
+      current?.postId === postId ? { ...current, ...change(current) } : current,
+    );
 
-  const open = useCallback(
-    (id: string) => {
-      if (guard.current || deleting.current.size) return;
-      const token = ++generationRef.current;
-      setPostId(id);
-      setItems([]);
-      setText("");
-      setError(null);
-      setInputError(null);
-      setLoading(true);
-      void communityRepository
-        .listComments(id)
-        .then((comments) => {
-          if (token === generationRef.current) setItems(comments);
-        })
-        .catch((failure: unknown) => {
-          if (token === generationRef.current) setError(communityErrorMessage(failure));
-        })
-        .finally(() => {
-          if (token === generationRef.current) setLoading(false);
-        });
-    },
-    [generationRef],
-  );
+  const open = (postId: string) => {
+    if (busy) return;
+    setThread({ postId, items: [], loading: true, error: null });
+    setText("");
+    setInputError(null);
+    listComments(postId).then(
+      (items) => patch(postId, () => ({ items, loading: false })),
+      (failure: unknown) =>
+        patch(postId, () => ({
+          loading: false,
+          error: communityErrorMessage(failure),
+        })),
+    );
+  };
+
+  const close = () => {
+    if (busy) return;
+    setThread(null);
+    setText("");
+    setInputError(null);
+  };
 
   const add = async () => {
-    if (guard.current || !postId || loading) return;
+    if (!thread || thread.loading || busy) return;
+    const { postId } = thread;
     const problem = validateComment(text);
     setInputError(problem);
-    setError(null);
+    patch(postId, () => ({ error: null }));
     if (problem) return;
     if (!author) {
-      setError("Sign in to add a comment.");
+      patch(postId, () => ({ error: "Sign in to add a comment." }));
       return;
     }
-    guard.current = true;
     setBusy(true);
-    const token = generationRef.current;
     try {
-      const comment = await communityRepository.addComment(postId, author, text.trim());
-      if (token !== generationRef.current) return;
-      setItems((current) => [...current, comment]);
+      const comment = await addComment(postId, author, text);
+      patch(postId, (current) => ({ items: [...current.items, comment] }));
       setText("");
       onCountChange(postId, 1);
     } catch (failure) {
-      if (token === generationRef.current) setError(communityErrorMessage(failure));
+      patch(postId, () => ({ error: communityErrorMessage(failure) }));
     } finally {
-      if (token === generationRef.current) {
-        guard.current = false;
-        setBusy(false);
-      }
+      setBusy(false);
     }
   };
 
-  const deleteComment = async (id: string) => {
+  const remove = async (id: string) => {
     if (
-      !postId ||
-      !uid ||
-      items.find((item) => item.id === id)?.author.uid !== uid ||
-      deleting.current.has(id)
+      !thread ||
+      busy ||
+      thread.items.find((item) => item.id === id)?.author.uid !== author?.uid
     )
       return;
-    const active = deleting.current;
-    active.add(id);
-    setError(null);
-    const token = generationRef.current;
+    const { postId } = thread;
+    setBusy(true);
+    patch(postId, () => ({ error: null }));
     try {
-      await communityRepository.deleteComment(postId, id);
-      if (token !== generationRef.current) return;
-      setItems((current) => current.filter((item) => item.id !== id));
+      await deleteComment(postId, id);
+      patch(postId, (current) => ({
+        items: current.items.filter((item) => item.id !== id),
+      }));
       onCountChange(postId, -1);
     } catch (failure) {
-      if (token === generationRef.current) setError(communityErrorMessage(failure));
+      patch(postId, () => ({ error: communityErrorMessage(failure) }));
     } finally {
-      active.delete(id);
+      setBusy(false);
     }
   };
 
   return {
-    postId,
-    items,
+    postId: thread?.postId ?? null,
+    items: thread?.items ?? [],
     text,
-    loading,
+    loading: thread?.loading ?? false,
     busy,
-    error,
+    error: thread?.error ?? null,
     inputError,
     open,
     close,
@@ -134,13 +115,9 @@ export function useComments(
       setInputError(null);
     },
     retry: () => {
-      if (postId) open(postId);
+      if (thread) open(thread.postId);
     },
-    add: () => {
-      void add();
-    },
-    deleteComment: (id: string) => {
-      void deleteComment(id);
-    },
+    add: () => void add(),
+    deleteComment: (id: string) => void remove(id),
   };
 }

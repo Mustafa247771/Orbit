@@ -1,11 +1,11 @@
 import { Image } from "expo-image";
-import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { Label } from "@/components/ui/Label";
+import { useApodImageViewModel } from "../viewmodels/useApodImageViewModel";
 import { useReduceMotion } from "@/core/preferences";
 import colors from "@/theme/colors";
 import type { ApodEntry } from "../model/Apod";
@@ -26,7 +26,7 @@ function ArchiveCard({
   entry: ApodEntry;
   onSelect: () => void;
 }) {
-  const [failed, setFailed] = useState(false);
+  const image = useApodImageViewModel();
   const reduceMotion = useReduceMotion();
   const uri = entry.thumbnailUrl ?? entry.imageUrl;
   return (
@@ -39,14 +39,15 @@ function ArchiveCard({
       <Card>
         <View>
           <View className="h-40 items-center justify-center bg-shade">
-            {uri && !failed ? (
+            {uri && image.status !== "error" ? (
               <Image
                 source={{ uri }}
                 contentFit="cover"
                 transition={reduceMotion ? 0 : 150}
                 accessibilityLabel={entry.title}
                 className="h-full w-full"
-                onError={() => setFailed(true)}
+                onLoad={image.onLoad}
+                onError={image.onError}
               />
             ) : (
               <Icon name="photo" size={28} color={colors.muted} />
@@ -57,7 +58,10 @@ function ArchiveCard({
             <Text numberOfLines={2} className="font-display text-lg text-ink">
               {entry.title}
             </Text>
-            <Label tone="cyan">Explore day ↗</Label>
+            <View className="flex-row items-center gap-1">
+              <Label tone="cyan">Explore day</Label>
+              <Icon name="open" size={14} color={colors.cyan} />
+            </View>
           </View>
         </View>
       </Card>

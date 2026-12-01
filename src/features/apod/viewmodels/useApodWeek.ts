@@ -2,10 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApodEntry } from "../model/Apod";
 import { weekWindow } from "../model/apodDates";
-import { apodRepository } from "../model/ApodCacheRepository";
+import { loadDates } from "../model/apodLoader";
 
 /** The week around the selected day and its pictures for the archive cards. */
-export function useApodWeek(selected: string, today: string, shownDate: string | null) {
+export function useApodWeek(
+  selected: string,
+  today: string,
+  shownDate: string | null,
+) {
   const [days, setDays] = useState(() => weekWindow(selected, today));
   const [entries, setEntries] = useState<ApodEntry[]>([]);
   const token = useRef(0);
@@ -18,15 +22,18 @@ export function useApodWeek(selected: string, today: string, shownDate: string |
   }
 
   // The selected day is loaded by the day view model; ask only for the others.
-  const toLoad = useMemo(() => days.filter((day) => day !== selected), [days, selected]);
+  const toLoad = useMemo(
+    () => days.filter((day) => day !== selected),
+    [days, selected],
+  );
 
   // Quiet on purpose: without the archive the rest of the screen still works.
   const reload = useCallback(
     (force = false) => {
       const mine = ++token.current;
-      apodRepository.loadWeek(toLoad, today, force).then(
-        (week) => {
-          if (mine === token.current) setEntries(week.entries);
+      loadDates(toLoad, today, force).then(
+        (entries) => {
+          if (mine === token.current) setEntries(entries);
         },
         () => {
           if (mine === token.current) setEntries([]);

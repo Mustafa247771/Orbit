@@ -1,12 +1,16 @@
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   serverTimestamp,
   setDoc,
   type DocumentSnapshot,
 } from "firebase/firestore";
 
+import { enqueueByKey } from "@/core/async/keyedQueue";
+import { withTimeout } from "@/core/async/withTimeout";
 import { getFirebaseAuth } from "@/core/firebase/client";
 import { getDb } from "@/core/firebase/firestore";
 
@@ -31,48 +35,30 @@ export type ReadResult<T> = {
   value: T;
   source: "cloud" | "cache";
   error: string | null;
+  /**
+   * False when `value` is only parse(null) defaults because neither the cloud
+   * nor a phone copy could be read. Never save over such a value: the account
+   * may hold real data.
+   */
+  initialized: boolean;
 };
 
 export type WriteResult = { synced: boolean; error: string | null };
 
-const queues = new Map<string, Promise<unknown>>();
 const writeCounts = new Map<string, number>();
 const latestWrites = new Map<string, Promise<WriteResult | null>>();
-
-// One task at a time per (uid, name); a failed task never blocks the next.
-// Every task waits on the network at most TIMEOUT_MS per call, so a queue
-// cannot stall for good.
-function enqueue<R>(key: string, task: () => Promise<R>): Promise<R> {
-  const previous = queues.get(key) ?? Promise.resolve();
-  const next = previous.then(task, task);
-
-  queues.set(key, next.catch(() => undefined));
-  return next;
-}
-
-function withTimeout<R>(promise: Promise<R>): Promise<R> {
-  return new Promise<R>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(Object.assign(new Error("Timed out."), { code: "timeout" })),
-      TIMEOUT_MS,
-    );
-
-    promise.then(
-      (result) => {
-        clearTimeout(timer);
-        resolve(result);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
 
 const keyOf = (uid: string, name: string) => `${uid}/${name}`;
 const docRef = (uid: string, name: string) =>
   doc(getDb(), "userData", uid, "docs", name);
+
+// One task at a time per (uid, name); a failed task never blocks the next.
+// Every network call waits at most TIMEOUT_MS, so a queue cannot stall for good.
+function enqueue<R>(uid: string, name: string, task: () => Promise<R>): Promise<R> {
+  return enqueueByKey(`cloudDoc:${keyOf(uid, name)}`, task);
+}
+
+const timed = <R>(promise: Promise<R>) => withTimeout(promise, TIMEOUT_MS);
 
 // The rules only allow the signed-in owner, so a call for any other account
 // (for example after sign-out) stays on the phone instead of waiting for a refusal.
@@ -83,11 +69,7 @@ function assertSignedInAs(uid: string) {
 }
 
 async function loadCache(uid: string, name: string): Promise<CacheEnvelope | null> {
-  try {
-    return parseCacheEnvelope(await readJson(cacheFileName(name, uid)));
-  } catch {
-    return null;
-  }
+  return parseCacheEnvelope(await readJson(cacheFileName(name, uid)));
 }
 
 async function saveCache(uid: string, name: string, envelope: CacheEnvelope): Promise<boolean> {
@@ -106,12 +88,12 @@ function toJson(value: unknown): unknown {
 
 function fetchSnapshot(uid: string, name: string): Promise<DocumentSnapshot> {
   assertSignedInAs(uid);
-  return withTimeout(getDoc(docRef(uid, name)));
+  return timed(getDoc(docRef(uid, name)));
 }
 
 async function push(uid: string, name: string, data: unknown, clientUpdatedAt: number) {
   assertSignedInAs(uid);
-  await withTimeout(
+  await timed(
     setDoc(docRef(uid, name), {
       data: toJson(data),
       updatedAt: serverTimestamp(),
@@ -153,7 +135,7 @@ export async function readAccountDoc<T>(
   name: string,
   parse: (raw: unknown) => T,
 ): Promise<ReadResult<T>> {
-  return enqueue(keyOf(uid, name), async () => {
+  return enqueue(uid, name, async () => {
     const cache = await loadCache(uid, name);
     let cloud: ReturnType<typeof parseCloudCopy> = null;
 
@@ -168,39 +150,40 @@ export async function readAccountDoc<T>(
           value: parse(cache ? cache.data : null),
           source: "cache" as const,
           error: accountDocErrorMessage(failure),
+          initialized: cache !== null,
         };
       }
     }
 
-    const decision = decideWinner(cloud, cache);
+    const { use } = decideWinner(cloud, cache);
 
-    if (decision.use === "none" || (decision.use === "cache" && !cache)) {
-      return { value: parse(null), source: "cloud" as const, error: null };
-    }
-
-    if (decision.use === "cloud" && cloud) {
+    if (use === "cloud" && cloud) {
       await saveCache(uid, name, {
         data: cloud.data,
         clientUpdatedAt: cloud.clientUpdatedAt,
         pending: false,
       });
-      return { value: parse(cloud.data), source: "cloud" as const, error: null };
+      return { value: parse(cloud.data), source: "cloud" as const, error: null, initialized: true };
     }
 
-    // The phone copy wins: upload it.
-    const local = cache as CacheEnvelope;
-
-    try {
-      await push(uid, name, local.data, local.clientUpdatedAt);
-      await confirmPushed(uid, name, local.clientUpdatedAt);
-      return { value: parse(local.data), source: "cloud" as const, error: null };
-    } catch (failure) {
-      return {
-        value: parse(local.data),
-        source: "cache" as const,
-        error: accountDocErrorMessage(failure),
-      };
+    if (use === "cache" && cache) {
+      // The phone copy wins: upload it.
+      try {
+        await push(uid, name, cache.data, cache.clientUpdatedAt);
+        await confirmPushed(uid, name, cache.clientUpdatedAt);
+        return { value: parse(cache.data), source: "cloud" as const, error: null, initialized: true };
+      } catch (failure) {
+        return {
+          value: parse(cache.data),
+          source: "cache" as const,
+          error: accountDocErrorMessage(failure),
+          initialized: true,
+        };
+      }
     }
+
+    // The cloud answered and nothing exists anywhere: an authoritative empty document.
+    return { value: parse(null), source: "cloud" as const, error: null, initialized: true };
   });
 }
 
@@ -219,7 +202,7 @@ export async function writeAccountDoc<T>(
 
   writeCounts.set(key, turn);
 
-  const done = enqueue<WriteResult | null>(key, async () =>
+  const done = enqueue<WriteResult | null>(uid, name, async () =>
     writeCounts.get(key) === turn ? saveAndPush(uid, name, data) : null,
   );
 
@@ -233,12 +216,32 @@ export async function writeAccountDoc<T>(
   return result;
 }
 
-// Removes the cloud documents and the phone copies. Phone copies are kept when
-// a cloud delete fails, so the caller can retry.
-export async function deleteAccountDocs(
-  uid: string,
-  names: string[],
-): Promise<{ error: string | null }> {
+// Every document in the account's collection, plus any this session saved
+// only on the phone so far.
+async function accountDocNames(uid: string): Promise<string[]> {
+  assertSignedInAs(uid);
+  const snapshot = await timed(getDocs(collection(getDb(), "userData", uid, "docs")));
+  const names = new Set(snapshot.docs.map((entry) => entry.id));
+
+  for (const key of writeCounts.keys()) {
+    if (key.startsWith(`${uid}/`)) names.add(key.slice(uid.length + 1));
+  }
+  return [...names];
+}
+
+/**
+ * Deletes every account document of `uid` in the cloud and its phone copy.
+ * Writes still queued for those documents are dropped. A phone copy is kept
+ * when its cloud delete fails, so the caller can retry.
+ */
+export async function deleteAccountDocs(uid: string): Promise<{ error: string | null }> {
+  let names: string[];
+  try {
+    names = await accountDocNames(uid);
+  } catch (failure) {
+    return { error: accountDocErrorMessage(failure) };
+  }
+
   let error: string | null = null;
 
   for (const name of names) {
@@ -246,10 +249,10 @@ export async function deleteAccountDocs(
 
     // Edits still waiting in the queue must not bring the document back.
     writeCounts.set(key, (writeCounts.get(key) ?? 0) + 1);
-    await enqueue(key, async () => {
+    await enqueue(uid, name, async () => {
       try {
         assertSignedInAs(uid);
-        await withTimeout(deleteDoc(docRef(uid, name)));
+        await timed(deleteDoc(docRef(uid, name)));
         await removeJson(cacheFileName(name, uid));
       } catch (failure) {
         error = accountDocErrorMessage(failure);
@@ -258,40 +261,4 @@ export async function deleteAccountDocs(
   }
 
   return { error };
-}
-
-// One-time upload of an old per-device file. Runs only when the phone has the
-// old file, no cached copy yet, and the cloud has no document, all inside the
-// document's queue so an edit made meanwhile is never overwritten. The legacy
-// file is left in place (the caller may remove it once this returns true).
-// Resolves true when the legacy data reached the account. When the cloud cannot
-// be reached, the old data is kept as an unconfirmed phone copy: it shows
-// offline, and a later read uploads it only if the cloud still has nothing.
-export async function migrateLocalFile<T>(
-  uid: string,
-  name: string,
-  legacyFileName: string,
-  parse: (raw: unknown) => T,
-): Promise<boolean> {
-  return enqueue(keyOf(uid, name), async () => {
-    let legacy: unknown;
-
-    try {
-      legacy = await readJson(legacyFileName);
-    } catch {
-      return false;
-    }
-    if (legacy === null || (await loadCache(uid, name))) return false;
-
-    const data = toJson(parse(legacy));
-
-    try {
-      if ((await fetchSnapshot(uid, name)).exists()) return false;
-    } catch {
-      await saveCache(uid, name, { data, clientUpdatedAt: Date.now(), pending: false });
-      return false;
-    }
-
-    return (await saveAndPush(uid, name, data)).synced;
-  });
 }

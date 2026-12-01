@@ -1,3 +1,5 @@
+import { errorCode } from "@/core/errors/errorCode";
+
 const MESSAGES: Record<string, string> = {
   "permission-denied": "You do not have permission to do that.",
   unavailable:
@@ -11,17 +13,9 @@ const MESSAGES: Record<string, string> = {
     "The community is still getting ready. Please try again in a few minutes.",
 };
 
-function errorCode(error: unknown): string {
-  if (typeof error !== "object" || error === null || !("code" in error)) {
-    return "";
-  }
-  const code = error.code;
-  return typeof code === "string" ? code.replace(/^firestore\//, "") : "";
-}
-
 export function communityErrorMessage(error: unknown): string {
   return (
-    MESSAGES[errorCode(error)] ??
+    MESSAGES[errorCode(error, "firestore")] ??
     "We could not complete that request. Please try again."
   );
 }

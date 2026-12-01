@@ -100,7 +100,7 @@ function createSky() {
 }
 
 /** Fixed stars around the whole scene. Like real stars they don't turn with the Earth. */
-export function SkyDome() {
+export function SkyDome({ reduceMotion }: { reduceMotion: boolean }) {
   const sky = useMemo(() => createSky(), []);
   const points = useRef<ReturnType<typeof createSky>>(null);
 
@@ -114,7 +114,9 @@ export function SkyDome() {
 
   useFrame(({ clock }) => {
     if (!points.current) return;
-    points.current.material.uniforms.uTime.value = clock.getElapsedTime();
+    points.current.material.uniforms.uTime.value = reduceMotion
+      ? 0
+      : clock.getElapsedTime();
   });
 
   return <primitive ref={points} object={sky} />;

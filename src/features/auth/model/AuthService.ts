@@ -22,8 +22,6 @@ export type AuthUser = {
   uid: string;
   email: string | null;
   displayName: string | null;
-  emailVerified: boolean;
-  photoURL: string | null;
   createdAt: string | null;
 };
 
@@ -40,17 +38,8 @@ function toAuthUser(user: User): AuthUser {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
-    emailVerified: user.emailVerified,
-    photoURL: user.photoURL,
     createdAt: creationDate(user),
   };
-}
-
-// The signed-in user as Firebase holds it right now, or null.
-export function currentAuthUser(): AuthUser | null {
-  const user = getFirebaseAuth().currentUser;
-
-  return user ? toAuthUser(user) : null;
 }
 
 export async function updateDisplayName(name: string): Promise<AuthUser> {

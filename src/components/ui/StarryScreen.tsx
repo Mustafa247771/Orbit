@@ -1,14 +1,9 @@
+import { useRef, type ReactNode, type RefObject } from "react";
 import {
-  useRef,
-  type ReactElement,
-  type ReactNode,
-  type RefObject,
-} from "react";
-import {
+  RefreshControl,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
-  type RefreshControlProps,
 } from "react-native";
 import Animated, {
   useAnimatedScrollHandler,
@@ -16,28 +11,73 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import colors from "@/theme/colors";
+
 import { InteractiveStarField, type StarPointer } from "./InteractiveStarField";
 
-type StarryScreenProps = {
-  children: ReactNode;
-  refreshControl?: ReactElement<RefreshControlProps>;
+export type ScreenRefresh = { refreshing: boolean; onRefresh: () => void };
+
+type ScrollOptions = {
+  /** Pull-to-refresh with the shared tint. */
+  refresh?: ScreenRefresh;
   edgeToEdge?: boolean;
   scrollY?: SharedValue<number>;
   scrollRef?: RefObject<Animated.ScrollView | null>;
-  overlay?: ReactNode;
 };
+
+type StarryScreenProps = {
+  children: ReactNode;
+  overlay?: ReactNode;
+} & (
+  | ({ scroll?: true } & ScrollOptions)
+  // The screen hosts its own list (e.g. a FlatList) over the same background
+  // and handles its own safe-area padding and refresh.
+  | { scroll: false }
+);
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
-export function StarryScreen({
+function StarryScroll({
   children,
-  refreshControl,
+  refresh,
   edgeToEdge = false,
   scrollY,
   scrollRef,
-  overlay,
-}: StarryScreenProps) {
+}: ScrollOptions & { children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY?.set(event.contentOffset.y);
+  });
+
+  return (
+    <Animated.ScrollView
+      ref={scrollRef}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      refreshControl={
+        refresh ? (
+          <RefreshControl
+            refreshing={refresh.refreshing}
+            onRefresh={refresh.onRefresh}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+          />
+        ) : undefined
+      }
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      contentContainerStyle={{
+        paddingTop: edgeToEdge ? 0 : insets.top,
+        paddingBottom: insets.bottom + 120,
+      }}
+    >
+      {children}
+    </Animated.ScrollView>
+  );
+}
+
+export function StarryScreen(props: StarryScreenProps) {
   const pointer = useRef<StarPointer>({ active: false, x: 0.5, y: 0.5 });
   const size = useRef({ width: 1, height: 1 });
 
@@ -55,10 +95,6 @@ export function StarryScreen({
     size.current = nativeEvent.layout;
   };
 
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollY?.set(event.contentOffset.y);
-  });
-
   return (
     <View
       className="flex-1 bg-space"
@@ -70,22 +106,12 @@ export function StarryScreen({
       <View pointerEvents="none" className="absolute inset-0">
         <InteractiveStarField pointer={pointer} />
       </View>
-      <Animated.ScrollView
-        ref={scrollRef}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        refreshControl={refreshControl}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={{
-          paddingTop: edgeToEdge ? 0 : insets.top,
-          paddingBottom: insets.bottom + 120,
-        }}
-      >
-        {children}
-      </Animated.ScrollView>
-      {overlay}
+      {props.scroll === false ? (
+        <View className="flex-1">{props.children}</View>
+      ) : (
+        <StarryScroll {...props} />
+      )}
+      {props.overlay}
     </View>
   );
 }

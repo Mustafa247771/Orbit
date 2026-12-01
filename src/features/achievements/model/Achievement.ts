@@ -2,52 +2,55 @@ import type { IconName } from "@/components/ui/Icon";
 
 export type BadgeTier = "gold" | "silver";
 
-export type Badge = {
-  id: string;
+export type BadgeId =
+  | "first-light"
+  | "iss-spotter"
+  | "apod-collector"
+  | "shutterbug"
+  | "night-owl"
+  | "satellite-keeper";
+
+export type AchievementStats = {
+  sightings: number;
+  issSightings: number;
+  nightSightings: number;
+  apodFavorites: number;
+  posts: number;
+  trackedSatellites: number;
+};
+
+export type BadgeDefinition = {
+  id: BadgeId;
   title: string;
   description: string;
   icon: IconName;
   tier: BadgeTier;
   xp: number;
-  progress: number;
   goal: number;
-  earnedAt: string | null;
-  /** Share of observers who have it, in percent. */
-  rarity: number;
+  /** The stat that counts toward `goal`. */
+  stat: keyof AchievementStats;
   /** Position on the constellation map, 0 to 1 across and down. */
   x: number;
   y: number;
-  links: string[];
+  links: BadgeId[];
 };
+
+export type Badge = BadgeDefinition & {
+  progress: number;
+  earnedAt: string | null;
+};
+
+/** ISO time each badge was first earned. A badge stays earned when its stat drops. */
+export type EarnedBadges = Partial<Record<BadgeId, string>>;
 
 export type Rank = {
   title: string;
   level: number;
+  /** Total XP of the earned badges. */
   xp: number;
-  nextTitle: string;
+  /** XP where this rank starts. */
+  startXp: number;
+  /** The next rank, or null at the top. */
+  nextTitle: string | null;
   nextXp: number;
-};
-
-export type LeaderboardEntry = {
-  id: string;
-  place: number;
-  name: string;
-  initials: string;
-  xp: number;
-  change?: number;
-};
-
-export type DailyQuiz = {
-  questions: number;
-  xp: number;
-  note: string;
-};
-
-export type PastQuiz = {
-  id: string;
-  title: string;
-  date: string;
-  score: number;
-  outOf: number;
-  xp: number;
 };

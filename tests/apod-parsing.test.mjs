@@ -1,13 +1,14 @@
+import "./helpers/register-source-aliases.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApodError } from "../src/features/apod/model/Apod.ts";
-import {
+const { ApodError } = await import("../src/features/apod/model/Apod.ts");
+const {
   apodErrorFromResponse,
   apodErrorMessage,
   apodPageUrl,
   parseApodEntry,
   parseApodList,
-} from "../src/features/apod/model/apodParsing.ts";
+} = await import("../src/features/apod/model/apodParsing.ts");
 
 const image = {
   date: "2024-05-10",

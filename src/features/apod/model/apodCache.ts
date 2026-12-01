@@ -1,6 +1,7 @@
-import type { ApodEntry, ApodKind } from "./Apod.ts";
-import { isValidIsoDate } from "./apodDates.ts";
-import { isPlaceholderEntry } from "./apodPageParsing.ts";
+import { isRecord } from "@/core/validation/guards";
+import { APOD_KINDS, nonEmptyString as str, type ApodEntry } from "./Apod";
+import { isValidIsoDate } from "./apodDates";
+import { isPlaceholderEntry } from "./apodPageParsing";
 
 export type ApodCacheItem = { entry: ApodEntry; fetchedAt: number };
 export type ApodCache = { version: 1; entries: Record<string, ApodCacheItem> };
@@ -54,20 +55,12 @@ export function anyEntry(cache: ApodCache, date: string): ApodEntry | null {
   return entry && !isPlaceholderEntry(entry) ? entry : null;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const str = (value: unknown): string | null =>
-  typeof value === "string" && value.length > 0 ? value : null;
-
-const KINDS: ApodKind[] = ["image", "video", "other"];
-
 function parseStoredEntry(raw: unknown): ApodEntry | null {
   if (!isRecord(raw)) return null;
   const date = str(raw.date);
   const title = str(raw.title);
   const pageUrl = str(raw.pageUrl);
-  const kind = KINDS.find((k) => k === raw.kind);
+  const kind = APOD_KINDS.find((k) => k === raw.kind);
   if (!date || !isValidIsoDate(date) || !title || !pageUrl || !kind) return null;
   return {
     date,

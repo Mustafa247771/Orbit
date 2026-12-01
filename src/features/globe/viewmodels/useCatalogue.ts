@@ -1,8 +1,8 @@
-import { catalogueRepository } from "@/core/satellites/CatalogueRepository";
+import * as catalogueRepository from "@/core/satellites/CatalogueRepository";
 import type { CatalogueSnapshot } from "@/core/satellites/catalogueTypes";
 import { timeAgo } from "@/core/time/timeAgo";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { AppState } from "react-native";
 
 const CACHE_CHECK_MS = 60_000;
@@ -14,7 +14,7 @@ export function useCatalogue() {
   });
   const [refreshing, setRefreshing] = useState(true);
   const [cacheClock, setCacheClock] = useState(() => Date.now());
-  const retryRef = useRef<(() => void) | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -55,8 +55,7 @@ export function useCatalogue() {
         }
       };
 
-      retryRef.current = () => void load(true);
-      void load();
+      void load(attempt > 0);
 
       const timer = setInterval(() => {
         if (AppState.currentState === "active") {
@@ -74,14 +73,13 @@ export function useCatalogue() {
 
       return () => {
         active = false;
-        retryRef.current = null;
         clearInterval(timer);
         subscription.remove();
       };
-    }, []),
+    }, [attempt]),
   );
 
-  const retry = useCallback(() => retryRef.current?.(), []);
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
   const status = refreshing
     ? data.catalogue
       ? "Updating orbital data…"

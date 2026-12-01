@@ -1,8 +1,6 @@
-// Pure feed helpers shared by the Local and Firestore backends. Keep this file
-// free of runtime imports other than `.ts` siblings so Node tests can load it.
-import type { PublishDraft } from "./communityRepository.ts";
-import type { AuthorSnapshot, CommunityPost, FeedPage } from "./communityTypes.ts";
-import { cellOf } from "./geoCells.ts";
+// Pure feed helpers. Keep this file free of runtime imports other than siblings so Node tests can load it.
+import type { AuthorSnapshot, CommunityPost, FeedPage, PublishDraft } from "./communityTypes";
+import { cellOf } from "./geoCells";
 
 export const FEED_PAGE_SIZE = 10;
 
@@ -68,7 +66,7 @@ export function makePost(author: AuthorSnapshot, draft: PublishDraft, id: string
   };
 }
 
-// "Today" is UTC so the two backends agree across time zones.
+// "Today" is UTC so the count does not depend on the phone's time zone.
 export function todayStart(): number {
   const now = new Date();
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());

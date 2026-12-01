@@ -1,26 +1,33 @@
 import type { SightingVisibility } from "../../sightings/model/Sighting";
 
 export type ObservationMode = "naked-eye" | "telescope";
-export type Units = "metric" | "imperial";
+
+export const OBSERVATION_MODE_SEGMENTS: readonly {
+  value: ObservationMode;
+  label: string;
+}[] = [
+  { value: "naked-eye", label: "Naked eye" },
+  { value: "telescope", label: "Telescope" },
+];
 
 export type NumberRange = { min: number; max: number; step: number };
 
-export const LEAD_TIME_OPTIONS = [5, 10, 15, 30, 60] as const;
+export const LEAD_TIME_OPTIONS = [5, 10, 15, 20, 30, 60] as const;
+/** The same options as a SegmentedControl's choices (minutes, as text). */
+export const LEAD_TIME_SEGMENTS = LEAD_TIME_OPTIONS.map((minutes) => ({
+  value: String(minutes),
+  label: String(minutes),
+}));
+export const PROFILE_NOT_READY = "Your profile is not ready. Sign in and try again.";
 export const ELEVATION_RANGE: NumberRange = { min: 0, max: 45, step: 5 };
 export const CLOUD_RANGE: NumberRange = { min: 0, max: 100, step: 10 };
 export const MAX_LOCATIONS = 10;
-
-/** Settings that belong to this phone, so guests have them too. */
-export type DeviceSettings = {
-  units: Units;
-  haptics: boolean;
-  reduceMotion: boolean;
-};
 
 export type NotificationSettings = {
   passAlerts: boolean;
   launchReminders: boolean;
   dailyPicture: boolean;
+  badges: boolean;
 };
 
 /** Settings that belong to a signed-in account. */
@@ -47,12 +54,6 @@ export type AccountProfile = {
   photoUri: string | null;
 };
 
-export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
-  units: "metric",
-  haptics: true,
-  reduceMotion: false,
-};
-
 export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   observationMode: "naked-eye",
   leadMinutes: 15,
@@ -62,6 +63,7 @@ export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
     passAlerts: true,
     launchReminders: true,
     dailyPicture: true,
+    badges: true,
   },
   sightingVisibility: "private",
 };

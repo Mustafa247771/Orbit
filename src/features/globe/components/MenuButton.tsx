@@ -1,3 +1,4 @@
+import { playSound } from "@/core/audio";
 import { selectionHaptic } from "@/core/preferences";
 import { Pressable } from "react-native";
 import Animated, {
@@ -10,13 +11,23 @@ import { Icon } from "@/components/ui/Icon";
 
 type MenuButtonProps = {
   open: boolean;
+  reduceMotion: boolean;
   hidden: boolean;
   onPress: () => void;
 };
 
-export function MenuButton({ open, hidden, onPress }: MenuButtonProps) {
+export function MenuButton({
+  open,
+  hidden,
+  onPress,
+  reduceMotion,
+}: MenuButtonProps) {
   const fade = useAnimatedStyle(() => ({
-    opacity: withTiming(hidden ? 0 : 1, { duration: hidden ? 200 : 300 }),
+    opacity: reduceMotion
+      ? hidden
+        ? 0
+        : 1
+      : withTiming(hidden ? 0 : 1, { duration: hidden ? 200 : 300 }),
   }));
 
   return (
@@ -31,6 +42,7 @@ export function MenuButton({ open, hidden, onPress }: MenuButtonProps) {
         <Pressable
           onPress={() => {
             selectionHaptic();
+            playSound("menuSwoosh");
             onPress();
           }}
           hitSlop={8}

@@ -23,6 +23,7 @@ import { SatelliteDetailsSheet } from "../components/SatelliteDetailsSheet";
 import { ShootingStar } from "../components/ShootingStar";
 import { SkyDome } from "../components/SkyDome";
 import { SolarSystem } from "../components/SolarSystem";
+import { UserLocationMarker } from "../components/UserLocationMarker";
 import { useEarthViewModel } from "../viewmodels/useEarthViewModel";
 
 export default function EarthScreen() {
@@ -47,19 +48,31 @@ export default function EarthScreen() {
       >
         <color attach="background" args={[colors.space]} />
 
-        <SkyDome />
-        <ShootingStar firstDelay={2} />
-        <ShootingStar firstDelay={7} />
+        <SkyDome reduceMotion={vm.reduceMotion} />
+        {!vm.reduceMotion && (
+          <>
+            <ShootingStar firstDelay={2} />
+            <ShootingStar firstDelay={7} />
+          </>
+        )}
 
-        <Moon getSunDirection={vm.getSunDirection} />
+        <Moon
+          getSunDirection={vm.getSunDirection}
+          reduceMotion={vm.reduceMotion}
+        />
 
-        <OrbitControls makeDefault enablePan={false} />
+        <OrbitControls
+          makeDefault
+          enablePan={false}
+          enableDamping={!vm.reduceMotion}
+        />
 
         <CameraRig
           selectedId={vm.selectedId}
           orbitCatalogue={vm.orbitCatalogue}
           getDate={vm.getDate}
           menuOpen={vm.menuOpen}
+          reduceMotion={vm.reduceMotion}
         />
 
         <Suspense fallback={null}>
@@ -70,7 +83,14 @@ export default function EarthScreen() {
           <Earth
             getSunDirection={vm.getSunDirection}
             getEarthRotation={vm.getEarthRotation}
-          />
+          >
+            {vm.userLocation && (
+              <UserLocationMarker
+                coordinates={vm.userLocation}
+                reduceMotion={vm.reduceMotion}
+              />
+            )}
+          </Earth>
 
           {Object.entries(vm.orbitPaths).map(([id, points]) => (
             <OrbitPath key={id} points={points} />
@@ -99,9 +119,12 @@ export default function EarthScreen() {
         )}
       </Canvas>
 
-      {vm.canAccessMenu && <ConstellationMenu open={vm.menuOpen} />}
+      {vm.canAccessMenu && (
+        <ConstellationMenu open={vm.menuOpen} reduceMotion={vm.reduceMotion} />
+      )}
 
       <GlobeHeader
+        reduceMotion={vm.reduceMotion}
         menuOpen={vm.menuOpen}
         trackedCount={vm.trackedIds.size}
         objectCount={vm.satellites.length}
@@ -151,6 +174,7 @@ export default function EarthScreen() {
 
       {vm.details && vm.selected && (
         <SatelliteDetailsSheet
+          reduceMotion={vm.reduceMotion}
           details={vm.details}
           family={vm.selected.family}
           onClose={vm.clearSelection}
@@ -166,6 +190,7 @@ export default function EarthScreen() {
 
       {vm.canAccessMenu ? (
         <MenuButton
+          reduceMotion={vm.reduceMotion}
           open={vm.menuOpen}
           hidden={vm.selected !== null}
           onPress={vm.toggleMenu}

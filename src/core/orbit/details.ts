@@ -1,12 +1,6 @@
-import {
-  degreesLat,
-  degreesLong,
-  eciToGeodetic,
-  gstime,
-  propagate,
-} from "satellite.js";
+import { degreesLat, degreesLong, eciToGeodetic, gstime } from "satellite.js";
 
-import type { TrackedSatellite } from "./propagate";
+import { stateEci, type TrackedSatellite } from "./propagate";
 
 export type SatelliteDetails = {
   noradId: number;
@@ -22,14 +16,8 @@ export function satelliteDetails(
   satellite: TrackedSatellite,
   date: Date,
 ): SatelliteDetails | null {
-  const result = propagate(satellite.satrec, date);
-  if (
-    !result ||
-    typeof result.position !== "object" ||
-    typeof result.velocity !== "object"
-  ) {
-    return null;
-  }
+  const result = stateEci(satellite.satrec, date);
+  if (!result) return null;
 
   const ground = eciToGeodetic(result.position, gstime(date));
   const { x, y, z } = result.velocity;

@@ -1,17 +1,9 @@
 import { Text, type TextProps } from "react-native";
 
-const TONES = {
-  muted: "text-muted",
-  ink: "text-ink",
-  accent: "text-accent",
-  mint: "text-mint",
-  cyan: "text-cyan",
-  violet: "text-violet",
-  gold: "text-gold",
-  danger: "text-danger",
-};
+import { textTone, type Tone } from "./tones";
 
-export type LabelTone = keyof typeof TONES;
+export type LabelTone = Tone;
+
 
 type LabelProps = TextProps & {
   tone?: LabelTone;
@@ -25,7 +17,7 @@ export function Label({
 }: LabelProps) {
   return (
     <Text
-      className={`font-mono text-[11px] uppercase tracking-[1.5px] ${TONES[tone]} ${className}`}
+      className={`font-mono text-[11px] uppercase tracking-[1.5px] ${textTone[tone]} ${className}`}
       {...props}
     />
   );

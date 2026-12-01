@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/Card";
 import { Footnote } from "@/components/ui/Footnote";
+import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { StarryScreen } from "@/components/ui/StarryScreen";
@@ -16,12 +17,13 @@ export default function SkyFinderScreen() {
     <StarryScreen>
       <ScreenHeader
         tone="cyan"
-        eyebrow={`ISS · NORAD ${vm.noradId}`}
+        eyebrow={`${vm.targetName} · NORAD ${vm.noradId}`}
         title={"Find your\nmoving star."}
-        subtitle="Hold your phone upright and follow the guide toward the International Space Station."
+        subtitle={`Hold your phone upright and follow the guide toward ${vm.targetName}.`}
       />
 
       <SkyCompass
+        targetName={vm.targetName}
         pointerAngle={vm.pointerAngle}
         aligned={vm.aligned}
         guidance={vm.guidance}
@@ -46,7 +48,7 @@ export default function SkyFinderScreen() {
       <Card className="mx-5 mt-4">
         <SettingRow
           label="Alignment vibration"
-          hint="A single pulse when the ISS is centered"
+          hint="Progressive pulses as you approach the target"
           last
         >
           <Toggle
@@ -58,9 +60,12 @@ export default function SkyFinderScreen() {
       </Card>
 
       <Footnote>
+        {vm.dataState}
+        {"\n"}
         Keep awareness of your surroundings. Guidance is approximate and
         refreshes as your phone moves.
       </Footnote>
+      <OpenSettingsButton blocked={vm.locationBlocked} className="mx-5 mt-2" />
     </StarryScreen>
   );
 }

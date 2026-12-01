@@ -1,5 +1,4 @@
 import { Image } from "expo-image";
-import { useState } from "react";
 import { FlatList, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
@@ -9,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { StateMessage } from "@/components/ui/StateMessage";
+import { useApodImageViewModel } from "../viewmodels/useApodImageViewModel";
 import { useReduceMotion } from "@/core/preferences";
 import colors from "@/theme/colors";
 
@@ -37,21 +37,22 @@ function SavedCard({
   onSelect: () => void;
   onRemove: () => void;
 }) {
-  const [failed, setFailed] = useState(false);
+  const image = useApodImageViewModel();
   const reduceMotion = useReduceMotion();
   const uri = item.thumbnailUrl ?? item.imageUrl;
   return (
     <Card className="mb-3 p-3">
       <View className="flex-row items-center gap-3">
         <View className="h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-shade">
-          {uri && !failed ? (
+          {uri && image.status !== "error" ? (
             <Image
               source={{ uri }}
               contentFit="cover"
               transition={reduceMotion ? 0 : 150}
               accessibilityLabel={item.title}
               className="h-full w-full"
-              onError={() => setFailed(true)}
+              onLoad={image.onLoad}
+              onError={image.onError}
             />
           ) : (
             <Icon name="photo" color={colors.muted} />

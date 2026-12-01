@@ -1,24 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
 import { Share } from "react-native";
 
+import { formatDate } from "@/core/time/format";
 import type { Badge } from "../model/Achievement";
-import {
-    BADGES,
-    DAILY_QUIZ,
-    LEADERBOARD,
-    PAST_QUIZZES,
-    RANK,
-    RANK_STATS,
-    YOUR_PLACE,
-} from "../model/sampleAchievements";
+import { useAchievements } from "./AchievementsProvider";
 
-export const TABS = [
-  { value: "badges", label: "Badges" },
-  { value: "leaderboard", label: "Leaderboard" },
-  { value: "quizzes", label: "Quizzes" },
-] as const;
-
-export type AchievementsTab = (typeof TABS)[number]["value"];
 export type BadgeState = "earned" | "progress" | "locked";
 export type BadgeView = Badge & {
   state: BadgeState;
@@ -29,11 +15,7 @@ export type BadgeView = Badge & {
 function toView(badge: Badge): BadgeView {
   const percent = Math.min(1, badge.progress / badge.goal);
   if (badge.earnedAt) {
-    const date = new Date(badge.earnedAt).toLocaleDateString([], {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
+    const date = formatDate(badge.earnedAt);
     return {
       ...badge,
       state: "earned",
@@ -53,11 +35,13 @@ function toView(badge: Badge): BadgeView {
 }
 
 export function useAchievementsViewModel() {
-  const [tab, setTab] = useState<AchievementsTab>("badges");
+  const achievements = useAchievements();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const badges = useMemo(() => BADGES.map(toView), []);
-  const earnedCount = badges.filter((badge) => badge.state === "earned").length;
+  const badges = useMemo(
+    () => achievements.badges.map(toView),
+    [achievements.badges],
+  );
   const almostThere = useMemo(
     () =>
       badges
@@ -66,29 +50,35 @@ export function useAchievementsViewModel() {
     [badges],
   );
 
+  const { rank, stats } = achievements;
+  const rankSpan = rank.nextXp - rank.startXp;
+  const rankProgress =
+    rankSpan > 0 ? Math.min(1, (rank.xp - rank.startXp) / rankSpan) : 1;
+
   const shareBadge = useCallback((badge: BadgeView) => {
     Share.share({ message: `I earned the ${badge.title} badge on Orbit.` });
   }, []);
 
   const shareProgress = useCallback(() => {
     Share.share({
-      message: `I'm an ${RANK.title} (level ${RANK.level}) on Orbit with ${earnedCount} badges lit.`,
+      message: `I'm a ${rank.title} (level ${rank.level}) on Orbit with ${achievements.earnedCount} of ${badges.length} badges lit.`,
     });
-  }, [earnedCount]);
+  }, [rank, achievements.earnedCount, badges.length]);
 
   return {
-    tab,
-    setTab,
-    rank: RANK,
-    rankProgress: RANK.xp / RANK.nextXp,
-    stats: RANK_STATS,
+    loading: achievements.loading,
+    error: achievements.error,
+    retry: achievements.refresh,
+    rank,
+    rankProgress,
+    stats: [
+      { label: "Sightings", value: String(stats.sightings) },
+      { label: "ISS", value: String(stats.issSightings) },
+      { label: "Posts", value: String(stats.posts) },
+    ],
     badges,
-    earnedCount,
+    earnedCount: achievements.earnedCount,
     almostThere,
-    leaderboard: LEADERBOARD,
-    you: YOUR_PLACE,
-    dailyQuiz: DAILY_QUIZ,
-    pastQuizzes: PAST_QUIZZES,
     selected: badges.find((badge) => badge.id === selectedId) ?? null,
     openBadge: setSelectedId,
     closeBadge: () => setSelectedId(null),

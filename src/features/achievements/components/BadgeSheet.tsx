@@ -38,7 +38,7 @@ export function BadgeSheet({ badge, onClose, onShare }: BadgeSheetProps) {
 
           <View className="mt-5 flex-row gap-2.5">
             {[
-              { label: "Rarity", value: `${badge.rarity}%` },
+              { label: "Progress", value: `${badge.progress} / ${badge.goal}` },
               { label: "Reward", value: `+${badge.xp} XP` },
               {
                 label: "Tier",

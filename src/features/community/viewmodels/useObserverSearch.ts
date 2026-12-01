@@ -1,87 +1,70 @@
 import { useState } from "react";
 
 import { communityErrorMessage } from "../model/communityErrors";
-import { communityRepository } from "../model/communityRepository";
 import type { Observer } from "../model/communityTypes";
+import { searchObservers } from "../model/FirestoreCommunityRepository";
 import { validateObserverSearch } from "../model/searchValidation";
-import { useResetOnUid } from "./useResetOnUid";
 
 type Following = {
   ready: boolean;
-  loadError: string | null;
-  toggleError: string | null;
-  toggle: (uid: string) => Promise<void>;
+  error: string | null;
+  toggle: (uid: string) => void;
+};
+
+// The outcome of one search; it only shows while the box still holds that query.
+type Search = {
+  query: string;
+  loading: boolean;
+  observers: Observer[] | null;
+  error: string | null;
 };
 
 export function useObserverSearch(uid: string | null, following: Following) {
   const [visible, setVisible] = useState(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Observer[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const generationRef = useResetOnUid(uid, () => {
-    setVisible(false);
-    setQuery("");
-    setResults([]);
-    setError(null);
-    setLoading(false);
-    setSearched(false);
-  });
+  const [search, setSearch] = useState<Search | null>(null);
+  const [inputError, setInputError] = useState<string | null>(null);
 
-  const search = async () => {
-    const token = ++generationRef.current;
+  const trimmed = query.trim();
+  const current = search?.query === trimmed ? search : null;
+
+  const run = async () => {
     const problem = validateObserverSearch(query);
-    setError(problem);
-    setResults([]);
-    setSearched(false);
-    setLoading(false);
+    setInputError(problem);
     if (problem) return;
     if (!uid) {
-      setError("Sign in to find observers.");
+      setInputError("Sign in to find observers.");
       return;
     }
-    setLoading(true);
+    const settle = (change: Partial<Search>) =>
+      setSearch((latest) =>
+        latest?.query === trimmed ? { ...latest, loading: false, ...change } : latest,
+      );
+    setSearch({ query: trimmed, loading: true, observers: null, error: null });
     try {
-      const observers = await communityRepository.searchObservers(query.trim());
-      if (token === generationRef.current) {
-        setResults(observers.filter((observer) => observer.uid !== uid));
-        setSearched(true);
-      }
+      const observers = await searchObservers(trimmed);
+      settle({ observers: observers.filter((observer) => observer.uid !== uid) });
     } catch (failure) {
-      if (token === generationRef.current) setError(communityErrorMessage(failure));
-    } finally {
-      if (token === generationRef.current) setLoading(false);
+      settle({ error: communityErrorMessage(failure) });
     }
   };
+
   return {
     toggleFollow: following.toggle,
-    followError: following.toggleError ?? following.loadError,
+    followError: following.error,
     followingReady: following.ready,
     visible,
     query,
-    results,
-    loading,
-    searched,
-    error,
-    open: () => {
-      setVisible(true);
-    },
-    close: () => {
-      generationRef.current++;
-      setVisible(false);
-      setLoading(false);
-    },
+    results: current?.observers ?? [],
+    loading: current?.loading ?? false,
+    searched: current?.observers != null,
+    error: inputError ?? current?.error ?? null,
+    open: () => setVisible(true),
+    close: () => setVisible(false),
     setQuery: (value: string) => {
-      generationRef.current++;
       setQuery(value);
-      setResults([]);
-      setSearched(false);
-      setError(null);
-      setLoading(false);
+      setInputError(null);
     },
-    search: () => {
-      void search();
-    },
+    search: () => void run(),
   };
 }

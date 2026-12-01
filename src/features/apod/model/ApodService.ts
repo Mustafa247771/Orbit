@@ -1,8 +1,13 @@
-import { ApodError, isApodError } from "./Apod.ts";
-import type { ApodEntry } from "./Apod.ts";
-import { addDays } from "./apodDates.ts";
-import { isPlaceholderEntry, parseApodPosts } from "./apodPageParsing.ts";
-import { apodErrorFromResponse, parseApodEntry, parseApodList } from "./apodParsing.ts";
+import { RequestError, requestJson } from "@/core/network/requestJson";
+import { ApodError, isApodError } from "./Apod";
+import type { ApodEntry } from "./Apod";
+import { addDays } from "./apodDates";
+import { isPlaceholderEntry, parseApodPosts } from "./apodPageParsing";
+import {
+  apodErrorFromResponse,
+  parseApodEntry,
+  parseApodList,
+} from "./apodParsing";
 
 const BASE_URL = "https://api.nasa.gov/planetary/apod";
 // NASA's own APOD pages: one WordPress post per day, with the picture, text and credit.
@@ -21,43 +26,30 @@ export function usingDemoKey(): boolean {
   return apiKey() === DEMO_KEY;
 }
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function buildUrl(params: Record<string, string>): string {
-  const query = new URLSearchParams({ api_key: apiKey(), thumbs: "true", ...params });
+  const query = new URLSearchParams({
+    api_key: apiKey(),
+    thumbs: "true",
+    ...params,
+  });
   return `${BASE_URL}?${query.toString()}`;
 }
 
 async function fetchOnce(url: string): Promise<unknown> {
-  // The timer stays armed until the body is read, so a stalled body cannot hang.
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    let status: number;
-    let ok: boolean;
-    let bodyText: string;
-    try {
-      const response = await fetch(url, { signal: controller.signal });
-      status = response.status;
-      ok = response.ok;
-      bodyText = await response.text();
-    } catch {
-      throw controller.signal.aborted
-        ? new ApodError("timeout", "NASA took too long to answer.")
-        : new ApodError("network", "Could not reach NASA.");
-    }
-
-    let body: unknown = null;
-    try {
-      body = JSON.parse(bodyText);
-    } catch {
-      body = null;
-    }
-    if (!ok) throw apodErrorFromResponse(status, body);
-    if (body === null) throw new ApodError("bad-response", "NASA sent something unexpected.");
-    return body;
-  } finally {
-    clearTimeout(timer);
+    return await requestJson(url, { timeoutMs: TIMEOUT_MS });
+  } catch (error) {
+    if (!(error instanceof RequestError)) throw error;
+    if (error.kind === "timeout")
+      throw new ApodError("timeout", "NASA took too long to answer.");
+    if (error.kind === "network")
+      throw new ApodError("network", "Could not reach NASA.");
+    if (error.status && error.status >= 400)
+      throw apodErrorFromResponse(error.status, null);
+    throw new ApodError("bad-response", "NASA sent something unexpected.");
   }
 }
 
@@ -73,19 +65,39 @@ async function fetchJson(url: string): Promise<unknown> {
   }
 }
 
-// The API is currently broken upstream (500s and a logo for every day), so after one
-// failure it is skipped for a while and the NASA pages are used directly.
 let apiPausedUntil = 0;
 
 const apiPaused = () => Date.now() < apiPausedUntil;
+const pauseApi = () => {
+  apiPausedUntil = Date.now() + API_PAUSE_MS;
+};
+
+/** Lets the NASA API be tried again at once (tests). */
+export function resetApiPause() {
+  apiPausedUntil = 0;
+}
 
 // The NASA pages cannot help when the phone has no connection.
 const canUsePages = (error: unknown) =>
   !isApodError(error) || (error.code !== "network" && error.code !== "timeout");
 
-function noteApiFailure(error: unknown) {
-  const broken = isApodError(error) && (error.code === "server" || error.code === "bad-response");
-  if (broken) apiPausedUntil = Date.now() + API_PAUSE_MS;
+const unexpected = () =>
+  new ApodError("bad-response", "NASA sent something unexpected.");
+
+// Runs one NASA API call unless the API is paused. A failure other than "offline" is
+// returned, not thrown, so the caller can fall back to the NASA pages.
+async function tryApi<T>(
+  call: () => Promise<T>,
+): Promise<{ value: T | null; failure: unknown }> {
+  if (apiPaused()) return { value: null, failure: null };
+  try {
+    return { value: await call(), failure: null };
+  } catch (error) {
+    if (!canUsePages(error)) throw error;
+    if (isApodError(error) && (error.code === "server" || error.code === "bad-response"))
+      pauseApi();
+    return { value: null, failure: error };
+  }
 }
 
 function siteUrl(start: string, end: string): string {
@@ -100,61 +112,53 @@ function siteUrl(start: string, end: string): string {
   return `${SITE_URL}?${query.toString()}`;
 }
 
-async function getRangeFromSite(start: string, end: string): Promise<ApodEntry[]> {
+async function getRangeFromSite(
+  start: string,
+  end: string,
+): Promise<ApodEntry[]> {
   const entries = parseApodPosts(await fetchJson(siteUrl(start, end)));
   return entries.filter((entry) => entry.date >= start && entry.date <= end);
 }
 
 export async function getDay(date: string): Promise<ApodEntry> {
-  let failure: unknown = null;
-  if (!apiPaused()) {
-    try {
-      const entry = parseApodEntry(await fetchJson(buildUrl({ date })));
-      if (entry && !isPlaceholderEntry(entry)) return entry;
-      apiPausedUntil = Date.now() + API_PAUSE_MS;
-      failure = new ApodError("bad-response", "NASA sent something unexpected.");
-    } catch (error) {
-      if (!canUsePages(error)) throw error;
-      noteApiFailure(error);
-      failure = error;
-    }
-  }
+  const api = await tryApi(async () => {
+    const entry = parseApodEntry(await fetchJson(buildUrl({ date })));
+    if (!entry || isPlaceholderEntry(entry)) throw unexpected();
+    return entry;
+  });
+  if (api.value) return api.value;
 
-  const entry = (await getRangeFromSite(date, date).catch((error: unknown) => {
+  const entries = await getRangeFromSite(date, date).catch((error: unknown) => {
     if (isApodError(error) && error.code === "not-published") throw error;
-    throw failure ?? error;
-  })).find((item) => item.date === date);
+    throw api.failure ?? error;
+  });
+  const entry = entries.find((item) => item.date === date);
   if (!entry) throw new ApodError("not-published", "No picture for that date.");
   return entry;
 }
 
-export async function getRange(start: string, end: string): Promise<ApodEntry[]> {
-  let good: ApodEntry[] = [];
-  let failure: unknown = null;
-  if (!apiPaused()) {
-    try {
-      const raw = await fetchJson(buildUrl({ start_date: start, end_date: end }));
-      const entries = parseApodList(raw);
-      if (entries.length === 0 && Array.isArray(raw) && raw.length > 0) {
-        throw new ApodError("bad-response", "NASA sent something unexpected.");
-      }
-      good = entries.filter((entry) => !isPlaceholderEntry(entry));
-      if (good.length === entries.length) return entries;
-      apiPausedUntil = Date.now() + API_PAUSE_MS;
-    } catch (error) {
-      if (!canUsePages(error)) throw error;
-      noteApiFailure(error);
-      failure = error;
-    }
-  }
+export async function getRange(
+  start: string,
+  end: string,
+): Promise<ApodEntry[]> {
+  const api = await tryApi(async () => {
+    const raw = await fetchJson(buildUrl({ start_date: start, end_date: end }));
+    const entries = parseApodList(raw);
+    if (!entries.length && Array.isArray(raw) && raw.length) throw unexpected();
+    return entries;
+  });
+  const good = (api.value ?? []).filter((entry) => !isPlaceholderEntry(entry));
+  if (api.value && good.length === api.value.length) return api.value;
+  if (api.value) pauseApi();
 
   try {
     const have = new Set(good.map((entry) => entry.date));
     const fromSite = await getRangeFromSite(start, end);
-    const merged = [...good, ...fromSite.filter((entry) => !have.has(entry.date))];
-    return merged.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    return [...good, ...fromSite.filter((entry) => !have.has(entry.date))].sort(
+      (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0),
+    );
   } catch (error) {
     if (good.length > 0) return good;
-    throw failure ?? error;
+    throw api.failure ?? error;
   }
 }

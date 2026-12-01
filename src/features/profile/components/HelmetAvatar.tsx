@@ -1,4 +1,3 @@
-/* eslint-disable react/no-unknown-property */
 import { useGLTF } from "@react-three/drei/native";
 import { Canvas, useFrame } from "@react-three/fiber/native";
 import { DeviceMotion } from "expo-sensors";

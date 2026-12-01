@@ -1,3 +1,5 @@
+import { errorCode } from "@/core/errors/errorCode";
+
 const MESSAGES: Record<string, string> = {
   "google/configuration-missing":
     "Google sign-in is not configured yet. Please use email sign-in for now.",
@@ -44,13 +46,11 @@ const MESSAGES: Record<string, string> = {
     "That sign-in is already linked to another account.",
 };
 
-export function errorCode(error: unknown): string {
-  return typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof error.code === "string"
-    ? error.code
-    : "";
+const WRONG_PASSWORD_CODES = ["auth/invalid-credential", "auth/wrong-password"];
+
+/** True when a reauthentication failed because the password was not right. */
+export function isWrongPassword(error: unknown): boolean {
+  return WRONG_PASSWORD_CODES.includes(errorCode(error));
 }
 
 export function authErrorMessage(error: unknown): string {
