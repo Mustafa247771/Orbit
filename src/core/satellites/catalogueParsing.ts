@@ -23,6 +23,11 @@ function objectKind(value: unknown): ObjectKind {
 }
 
 export function failureMessage(label: string, error: unknown) {
+  // CelesTrak answers 403 when the same address downloads a group again before its
+  // next 2-hour update.
+  if (error instanceof RequestError && error.kind === "http" && error.status === 403)
+    return `CelesTrak has no newer ${label} data yet. It updates every 2 hours, so the app will try again later.`;
+
   if (error instanceof RequestError && error.kind === "http")
     return `CelesTrak could not update ${label} (HTTP ${error.status}). Automatic updates are paused. Please try again later.`;
 

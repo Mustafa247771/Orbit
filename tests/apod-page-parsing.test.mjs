@@ -12,7 +12,7 @@ const { decodeEntities, isPlaceholderEntry, parseApodPage, parseApodPosts } =
 const originalFetch = globalThis.fetch;
 beforeEach(() => {
   resetApiPause();
-  mock.timers.enable({ apis: ["Date"], now: 1000 });
+  mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
 });
 afterEach(() => {
   mock.timers.reset();
@@ -40,17 +40,33 @@ const placeholder = (date) => ({
 });
 
 // Answers the NASA API and the NASA pages from memory, and records what was asked.
-function mockFetch({ api, site = posts }) {
+// `api` may also be "hang" (never answers, so the 10 s timer decides) or "offline".
+function mockFetch({ api, site = posts, siteStatus = 200 }) {
   const calls = [];
   globalThis.fetch = async (url) => {
     const text = String(url);
     calls.push(text);
-    const reply = text.includes("api.nasa.gov")
-      ? api
-      : { status: 200, body: site };
-    return new Response(JSON.stringify(reply.body), { status: reply.status });
+    if (!text.includes("api.nasa.gov"))
+      return new Response(JSON.stringify(site), { status: siteStatus });
+    if (api === "hang") return new Promise(() => {});
+    if (api === "offline") throw new TypeError("offline");
+    return new Response(JSON.stringify(api.body), { status: api.status });
   };
   return calls;
+}
+
+const apiCalls = (calls) =>
+  calls.filter((url) => url.includes("api.nasa.gov")).length;
+const siteCalls = (calls) =>
+  calls.filter((url) => url.includes("science.nasa.gov")).length;
+
+// Runs the 10 s API timeout of a request that was just started.
+const expireApi = () => mock.timers.tick(10_000);
+
+// A dropped connection is retried once after a short pause.
+async function skipRetryPause() {
+  await new Promise((resolve) => setImmediate(resolve));
+  mock.timers.tick(800);
 }
 
 test("getDay: a working API answer is used as it is", async () => {
@@ -91,6 +107,50 @@ test("getDay: server errors use the NASA page, and the broken API is skipped aft
   mock.timers.tick(600_000);
   await getDay("2026-10-18");
   assert.equal(calls.filter((url) => url.includes("api.nasa.gov")).length, 2);
+});
+
+test("getDay: a slow API falls back to the NASA page and is skipped afterwards", async () => {
+  const calls = mockFetch({ api: "hang" });
+  const pending = getDay("2026-11-10");
+  expireApi();
+  assert.equal((await pending).title, "Saturn Behind the Moon");
+  assert.equal(apiCalls(calls), 1);
+  await getDay("2026-10-18");
+  assert.equal(apiCalls(calls), 1);
+});
+
+test("getRange: a slow API falls back to the NASA pages and is skipped afterwards", async () => {
+  const calls = mockFetch({ api: "hang" });
+  const pending = getRange("2026-10-18", "2026-11-10");
+  expireApi();
+  assert.equal((await pending).length, 3);
+  await getRange("2026-10-18", "2026-11-10");
+  assert.equal(apiCalls(calls), 1);
+});
+
+test("getDay: no connection is reported without asking the NASA pages or pausing the API", async () => {
+  const calls = mockFetch({ api: "offline" });
+  for (const asked of [2, 4]) {
+    const pending = assert.rejects(
+      getDay("2026-11-10"),
+      (error) => error.code === "network",
+    );
+    await skipRetryPause();
+    await pending;
+    assert.equal(apiCalls(calls), asked);
+  }
+  assert.equal(siteCalls(calls), 0);
+});
+
+test("getDay: when the NASA pages fail too, the slow API's timeout is what is reported", async () => {
+  const calls = mockFetch({ api: "hang", siteStatus: 500 });
+  const pending = assert.rejects(
+    getDay("2026-11-10"),
+    (error) => error.code === "timeout",
+  );
+  expireApi();
+  await pending;
+  assert.equal(siteCalls(calls), 1);
 });
 
 test("getDay: a day missing from the site is reported as not published", async () => {
