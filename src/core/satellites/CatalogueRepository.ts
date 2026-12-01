@@ -35,6 +35,9 @@ const GROUP_TTL_MS = 2 * 60 * 60 * 1000;
 const TYPES_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_STALE_MS = 48 * 60 * 60 * 1000;
 const RETRY_DELAY_MS = 5 * 60_000;
+// CelesTrak refuses re-downloads (HTTP 403) until its next 2-hour update, so repeated
+// 403s from one address should not be hammered.
+const FORBIDDEN_RETRY_DELAY_MS = 30 * 60_000;
 
 const groups: Record<string, Group> = {};
 const objects: Record<string, SavedElements> = {};
@@ -47,7 +50,7 @@ let error: string | null = null;
 let saveError: string | null = null;
 let dirty = false;
 let revision = 0;
-// HTTP failures pause automatic downloads until the user retries.
+// An HTTP failure other than 403 pauses automatic downloads until the user retries.
 let retryAt = 0;
 
 function fresh(fetchedAt: number | undefined, ttl: number) {
@@ -146,6 +149,14 @@ async function fetchOne(key: string) {
   }
 }
 
+const serverAnswered = (failure: unknown): failure is RequestError =>
+  failure instanceof RequestError && failure.kind === "http";
+
+function retryDelay(failure: unknown) {
+  if (!serverAnswered(failure)) return RETRY_DELAY_MS;
+  return failure.status === 403 ? FORBIDDEN_RETRY_DELAY_MS : Infinity;
+}
+
 async function update(retry: boolean): Promise<CatalogueSnapshot> {
   await readCached();
   if (retry || Date.now() >= retryAt) {
@@ -160,12 +171,11 @@ async function update(retry: boolean): Promise<CatalogueSnapshot> {
         const label =
           COLLECTIONS.find((item) => item.key === key)?.label ??
           "object classifications";
-        retryAt =
-          failure instanceof RequestError && failure.kind === "http"
-            ? Infinity
-            : Date.now() + RETRY_DELAY_MS;
-        error = failureMessage(label, failure);
-        break;
+        error ??= failureMessage(label, failure);
+        retryAt = Math.max(retryAt, Date.now() + retryDelay(failure));
+        // The server answered, so the other groups may still work; without a
+        // connection they cannot.
+        if (!serverAnswered(failure)) break;
       }
     }
   }

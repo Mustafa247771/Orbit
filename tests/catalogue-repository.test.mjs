@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, mock } from "node:test";
 import { mockModule } from "./helpers/mock-modules.mjs";
 import { elements } from "./fixtures/satellite-elements.mjs";
 
@@ -92,4 +92,137 @@ test("failed requests can be retried and invalid identifiers never reach the ser
   for (const id of [0, -1, 1.5, NaN, Infinity])
     await assert.rejects(getElements(id), /Invalid NORAD ID/);
   assert.equal(requests.length, count);
+});
+
+const START = 1_800_000_000_000;
+const GROUP_IDS = {
+  visual: 201,
+  active: 202,
+  "fengyun-1c-debris": 203,
+  "iridium-33-debris": 204,
+  "cosmos-2251-debris": 205,
+};
+const ALL_GROUPS = Object.keys(GROUP_IDS);
+const keyOf = (url) =>
+  String(url).includes("/satcat/")
+    ? "types"
+    : new URL(url).searchParams.get("GROUP");
+const blocked = () =>
+  new Response("GP data has not updated since your last download.", {
+    status: 403,
+  });
+const broken = () => new Response("boom", { status: 500 });
+
+// Answers every CelesTrak download, except the keys in `failing`.
+function celestrak(failing = {}) {
+  response = async (url) => {
+    const key = keyOf(url);
+    if (failing[key]) return failing[key]();
+    return json(
+      key === "types"
+        ? [{ NORAD_CAT_ID: 201, OBJECT_TYPE: "PAY" }]
+        : [record(GROUP_IDS[key])],
+    );
+  };
+}
+const asked = (from) => requests.slice(from).map(keyOf);
+
+// A new copy of the repository with nothing saved: it keeps its state in module variables.
+let copies = 0;
+async function freshRepository() {
+  const store = globalThis.__catalogueStore;
+  const original = store.saved;
+  store.saved = null;
+  const repository = await import(
+    `../src/core/satellites/CatalogueRepository.ts?copy=${++copies}`
+  );
+  await repository.readCached();
+  store.saved = original;
+  return repository;
+}
+
+afterEach(() => mock.timers.reset());
+
+test("a 403 on one group does not stop the others; only that group is retried after 30 minutes", async () => {
+  mock.timers.enable({ apis: ["Date"], now: START });
+  const repository = await freshRepository();
+  celestrak({ visual: blocked });
+  const first = requests.length;
+
+  const result = await repository.refresh();
+  assert.deepEqual(asked(first), [...ALL_GROUPS, "types"]);
+  assert.match(result.error, /no newer bright objects data yet/);
+  assert.deepEqual(
+    result.catalogue.objects.map((object) => object.id).sort(),
+    [202, 203, 204, 205],
+  );
+  assert.deepEqual(Object.keys(writes.at(-1).groups), ALL_GROUPS.slice(1));
+  assert.equal(repository.needsRefresh(), false);
+
+  celestrak();
+  const count = requests.length;
+  mock.timers.tick(30 * 60_000 - 1);
+  assert.equal(repository.needsRefresh(), false);
+  await repository.refresh();
+  assert.equal(requests.length, count);
+
+  mock.timers.tick(1);
+  assert.equal(repository.needsRefresh(), true);
+  const retried = await repository.refresh();
+  assert.deepEqual(asked(count), ["visual"]);
+  assert.equal(retried.error, null);
+  assert.equal(retried.catalogue.objects.length, 5);
+});
+
+test("another HTTP failure also continues, but automatic updates stay paused until a manual retry", async () => {
+  mock.timers.enable({ apis: ["Date"], now: START });
+  const repository = await freshRepository();
+  celestrak({ active: broken });
+  const first = requests.length;
+
+  const result = await repository.refresh();
+  assert.deepEqual(asked(first), [...ALL_GROUPS, "types"]);
+  assert.match(result.error, /HTTP 500/);
+  assert.equal(result.catalogue.objects.length, 4);
+
+  celestrak();
+  mock.timers.tick(3 * 3600_000);
+  assert.equal(repository.needsRefresh(), false);
+  const count = requests.length;
+  await repository.refresh();
+  assert.equal(requests.length, count);
+
+  const retried = await repository.refresh(true);
+  assert.deepEqual(asked(count), ALL_GROUPS);
+  assert.equal(retried.error, null);
+});
+
+test("with several failures the first message is kept and a non-403 HTTP failure pauses updates", async () => {
+  mock.timers.enable({ apis: ["Date"], now: START });
+  const repository = await freshRepository();
+  celestrak({ visual: blocked, active: broken });
+
+  const result = await repository.refresh();
+  assert.match(result.error, /no newer bright objects data yet/);
+  assert.doesNotMatch(result.error, /HTTP 500/);
+  mock.timers.tick(60 * 60_000);
+  assert.equal(repository.needsRefresh(), false);
+});
+
+test("a failed connection stops after the first group and is retried in 5 minutes", async () => {
+  mock.timers.enable({ apis: ["Date"], now: START });
+  const repository = await freshRepository();
+  response = async () => {
+    throw new Error("offline");
+  };
+  const first = requests.length;
+
+  const result = await repository.refresh();
+  assert.deepEqual(asked(first), ["visual"]);
+  assert.match(result.error, /could not be updated/);
+
+  mock.timers.tick(5 * 60_000 - 1);
+  assert.equal(repository.needsRefresh(), false);
+  mock.timers.tick(1);
+  assert.equal(repository.needsRefresh(), true);
 });

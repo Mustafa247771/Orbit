@@ -77,9 +77,10 @@ export function resetApiPause() {
   apiPausedUntil = 0;
 }
 
-// The NASA pages cannot help when the phone has no connection.
+// Only "no connection" rules the NASA pages out: a slow or failing API says nothing
+// about them.
 const canUsePages = (error: unknown) =>
-  !isApodError(error) || (error.code !== "network" && error.code !== "timeout");
+  !isApodError(error) || error.code !== "network";
 
 const unexpected = () =>
   new ApodError("bad-response", "NASA sent something unexpected.");
@@ -94,7 +95,12 @@ async function tryApi<T>(
     return { value: await call(), failure: null };
   } catch (error) {
     if (!canUsePages(error)) throw error;
-    if (isApodError(error) && (error.code === "server" || error.code === "bad-response"))
+    if (
+      isApodError(error) &&
+      (error.code === "server" ||
+        error.code === "bad-response" ||
+        error.code === "timeout")
+    )
       pauseApi();
     return { value: null, failure: error };
   }
