@@ -1,6 +1,6 @@
 import { satelliteDetails } from "@/core/orbit/details";
-import { earthRotation } from "@/core/orbit/frames";
-import { sunDirection } from "@/core/orbit/sun";
+import { eciAxesToScene } from "@/core/orbit/frames";
+import { createSunDirectionSampler } from "@/core/orbit/sun";
 import type { Vec3 } from "@/core/orbit/types";
 import {
   OBJECT_LABELS,
@@ -14,22 +14,24 @@ import {
   satelliteFamily,
   type SatelliteFamily,
 } from "@/core/satellites/family";
+import { gstime } from "satellite.js";
 import { OrbitCatalogue } from "@/core/satellites/OrbitCatalogue";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useDevicePreferences } from "@/core/preferences";
+import { useDevicePreferences, useReduceMotion } from "@/core/preferences";
 import { formatDetails, type SatelliteDetailsView } from "./formatDetails";
 import { useCatalogue } from "./useCatalogue";
 import { useGlobeMenu } from "./useGlobeMenu";
 import { useObjectSearch } from "./useObjectSearch";
 import { useOrbitPaths } from "./useOrbitPaths";
+import { useGlobeDate } from "./useGlobeDate";
 import { useTracking } from "./useTracking";
+import { useUserLocation } from "./useUserLocation";
 
 export type { SatelliteDetailsView, SatelliteFamily, Vec3 };
 
 export type SatelliteSummary = ReturnType<typeof summary>;
 
 const DETAILS_REFRESH_MS = 1000;
-const now = () => new Date();
 
 function summary({ id, name, kind }: CatalogueObject) {
   return { id, name, kind, family: satelliteFamily(name) };
@@ -56,6 +58,10 @@ export function useEarthViewModel() {
   const mode = preferences?.mode ?? null;
   const menu = useGlobeMenu();
   const { units } = useDevicePreferences();
+  const reduceMotion = useReduceMotion();
+  const getDate = useGlobeDate(reduceMotion);
+  const userLocation = useUserLocation();
+  const sampleSun = useMemo(() => createSunDirectionSampler(60_000), []);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const objects = useMemo(
@@ -85,7 +91,14 @@ export function useEarthViewModel() {
     return item ? summary(item) : null;
   }, [selectedId, catalogue]);
 
-  const orbitPaths = useOrbitPaths(catalogue, visibleObjects, mode, selectedId);
+  const orbitPaths = useOrbitPaths(
+    catalogue,
+    visibleObjects,
+    mode,
+    selectedId,
+    getDate,
+    reduceMotion,
+  );
 
   const satellites = useMemo(() => {
     if (selected && !visibleSummaries.some((item) => item.id === selected.id))
@@ -99,11 +112,11 @@ export function useEarthViewModel() {
   const detailsFor = useCallback(
     (id: number) => {
       const satellite = catalogue.get(id);
-      const raw = satellite ? satelliteDetails(satellite, now()) : null;
+      const raw = satellite ? satelliteDetails(satellite, getDate()) : null;
 
       return raw ? formatDetails(raw, units) : null;
     },
-    [catalogue, units],
+    [catalogue, units, getDate],
   );
 
   const selectSatellite = useCallback(
@@ -130,8 +143,11 @@ export function useEarthViewModel() {
     return () => clearInterval(timer);
   }, [selectedId, detailsFor]);
 
-  const getSunDirection = useCallback(() => sunDirection(now()), []);
-  const getEarthRotation = useCallback(() => earthRotation(now()), []);
+  const getSunDirection = useCallback(
+    () => eciAxesToScene(sampleSun(getDate())),
+    [sampleSun, getDate],
+  );
+  const getEarthRotation = useCallback(() => gstime(getDate()), [getDate]);
 
   const getSatelliteState = useCallback(
     (id: number, date: Date) => catalogue.sceneState(id, date),
@@ -165,6 +181,8 @@ export function useEarthViewModel() {
   ).length;
 
   return {
+    reduceMotion,
+    userLocation,
     satellites,
     orbitPaths,
     getSunDirection,
@@ -176,7 +194,7 @@ export function useEarthViewModel() {
     clearSelection,
     details,
     ...menu,
-    getDate: now,
+    getDate,
     satelliteStatus,
     satelliteError: data.error ?? data.catalogue?.warning ?? null,
     refreshing,

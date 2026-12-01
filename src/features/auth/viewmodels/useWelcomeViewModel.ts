@@ -1,25 +1,13 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { router, useIsFocused } from "expo-router";
+import { useState } from "react";
 
-import { useAuthSession } from "./AuthProvider";
+import { enterApp, useEnterAppWhenSignedIn } from "./useEnterApp";
 
 export function useWelcomeViewModel() {
-  const session = useAuthSession();
   const [still, setStill] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const focused = useIsFocused();
 
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, []),
-  );
-
-  useEffect(() => {
-    if (focused && session.user) {
-      router.replace("./earth");
-    }
-  }, [focused, session.user]);
+  useEnterAppWhenSignedIn(focused);
 
   return {
     still,
@@ -28,6 +16,6 @@ export function useWelcomeViewModel() {
     openAuth: (mode: "login" | "signup") => {
       router.push({ pathname: "./login", params: { mode } });
     },
-    exploreGuest: () => router.replace("./earth"),
+    exploreGuest: enterApp,
   };
 }

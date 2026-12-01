@@ -1,41 +1,26 @@
+import { cachedJson } from "@/core/cache/cachedJson";
+import { requestJson } from "@/core/network/requestJson";
+
 import type { Article } from "./Article";
+import { parseApiArticles, parseArticles } from "./articleMapping";
 
 const API_URL = "https://api.spaceflightnewsapi.net/v4/articles/?limit=24";
+const CACHE_KEY = "spaceflight-news.json";
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_STALE_MS = 3 * 24 * 60 * 60 * 1000;
 
-type ApiArticle = {
-  id: number;
-  title: string;
-  summary: string;
-  url: string;
-  image_url: string | null;
-  news_site: string;
-  published_at: string;
-  featured: boolean;
-};
-
-function mapArticle(item: ApiArticle): Article {
-  return {
-    id: item.id,
-    title: item.title,
-    summary: item.summary,
-    url: item.url,
-    imageUrl: item.image_url || null,
-    site: item.news_site,
-    publishedAt: item.published_at,
-    featured: item.featured,
-  };
+/** Fresh stories, or the last ones loaded (up to three days old) when offline. */
+export async function getLatestNews(force = false): Promise<Article[]> {
+  const { value } = await cachedJson({
+    key: CACHE_KEY,
+    ttlMs: CACHE_TTL_MS,
+    maxStaleMs: MAX_STALE_MS,
+    force,
+    fetch: () =>
+      requestJson(API_URL, { headers: { Accept: "application/json" } }).then(
+        parseApiArticles,
+      ),
+    parse: parseArticles,
+  });
+  return value;
 }
-
-export class NewsService {
-  async getLatest(): Promise<Article[]> {
-    const response = await fetch(API_URL, {
-      headers: { Accept: "application/json" },
-    });
-    if (!response.ok)
-      throw new Error(`News service returned ${response.status}`);
-    const payload = (await response.json()) as { results?: ApiArticle[] };
-    return (payload.results ?? []).map(mapArticle);
-  }
-}
-
-export const newsService = new NewsService();

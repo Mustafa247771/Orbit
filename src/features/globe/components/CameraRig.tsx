@@ -34,6 +34,7 @@ type CameraRigProps = {
   orbitCatalogue: OrbitCatalogue;
   getDate: () => Date;
   menuOpen: boolean;
+  reduceMotion: boolean;
 };
 
 export function CameraRig({
@@ -41,6 +42,7 @@ export function CameraRig({
   orbitCatalogue,
   getDate,
   menuOpen,
+  reduceMotion,
 }: CameraRigProps) {
   const flying = useRef(false);
   const flightFor = useRef<number | null | undefined>(undefined);
@@ -91,7 +93,7 @@ export function CameraRig({
 
     if (turning.current) {
       const elapsedMs = (clock.getElapsedTime() - turnStart.current) * 1000;
-      const t = Math.min(1, elapsedMs / MENU_TURN_MS);
+      const t = reduceMotion ? 1 : Math.min(1, elapsedMs / MENU_TURN_MS);
       const eased = turnEasing(t);
       camera.quaternion.slerpQuaternions(turnFrom, turnTo, eased);
       camera.position.setLength(
@@ -108,7 +110,7 @@ export function CameraRig({
     const satellite =
       selectedId === null
         ? null
-        : orbitCatalogue.scenePosition(selectedId, getDate());
+        : orbitCatalogue.sceneState(selectedId, getDate())?.position;
     if (satellite) goal.set(satellite.x, satellite.y, satellite.z);
     else goal.set(0, 0, 0);
 
@@ -117,17 +119,18 @@ export function CameraRig({
         cameraGoal.copy(goal).setLength(goal.length() + FOCUS_DISTANCE);
       else cameraGoal.copy(camera.position).setLength(HOME_DISTANCE);
 
-      orbit.target.lerp(goal, EASE);
+      const ease = reduceMotion ? 1 : EASE;
+      orbit.target.lerp(goal, ease);
       fromDirection.copy(camera.position).normalize();
       fullTurn.setFromUnitVectors(
         fromDirection,
         toDirection.copy(cameraGoal).normalize(),
       );
-      stepTurn.identity().slerp(fullTurn, EASE);
+      stepTurn.identity().slerp(fullTurn, ease);
       const distance = THREE.MathUtils.lerp(
         camera.position.length(),
         cameraGoal.length(),
-        EASE,
+        ease,
       );
       camera.position
         .copy(fromDirection.applyQuaternion(stepTurn))

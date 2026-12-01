@@ -1,8 +1,8 @@
 import { Text, View } from "react-native";
 
-import { Label } from "./Label";
+import { pad2, splitDuration } from "@/core/time/format";
 
-const pad = (value: number) => String(value).padStart(2, "0");
+import { Label } from "./Label";
 
 type CountdownProps = {
   seconds: number;
@@ -12,15 +12,12 @@ type CountdownProps = {
 
 /** Big ticking digits: DD : HH : MM : SS. */
 export function Countdown({ seconds, showDays = false }: CountdownProps) {
-  const total = Math.max(0, Math.floor(seconds));
+  const time = splitDuration(seconds);
   const units = [
-    ...(showDays ? [{ label: "Days", value: Math.floor(total / 86400) }] : []),
-    {
-      label: "Hrs",
-      value: Math.floor((showDays ? total % 86400 : total) / 3600),
-    },
-    { label: "Min", value: Math.floor((total % 3600) / 60) },
-    { label: "Sec", value: total % 60 },
+    ...(showDays ? [{ label: "Days", value: time.days }] : []),
+    { label: "Hrs", value: showDays ? time.hours : time.days * 24 + time.hours },
+    { label: "Min", value: time.minutes },
+    { label: "Sec", value: time.seconds },
   ];
 
   return (
@@ -40,7 +37,7 @@ export function Countdown({ seconds, showDays = false }: CountdownProps) {
           ) : null}
           <View className="min-w-[56px] items-center gap-1">
             <Text className="font-mono text-[28px] leading-[34px] text-ink">
-              {pad(unit.value)}
+              {pad2(unit.value)}
             </Text>
             <Label>{unit.label}</Label>
           </View>

@@ -1,4 +1,3 @@
-import { StatusBar } from "expo-status-bar";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -12,7 +11,6 @@ export default function WelcomeScreen() {
 
   return (
     <View className="flex-1 bg-space">
-      <StatusBar style="light" />
       <OrbitalGateway still={vm.paused} className="absolute inset-0" />
       <View
         pointerEvents="none"

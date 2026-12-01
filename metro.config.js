@@ -3,7 +3,7 @@ const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 
 const config = getDefaultConfig(__dirname);
-config.resolver.assetExts.push("glb", "gltf", "bin", "hdr", "ktx2");
+config.resolver.assetExts.push("glb");
 
 // three's CJS entry (picked when R3F does `require("three")`) calls the
 // Node-only `process.emitWarning`, which crashes on React Native.

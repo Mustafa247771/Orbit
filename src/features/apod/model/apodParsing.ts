@@ -1,11 +1,7 @@
-import { ApodError, isApodError } from "./Apod.ts";
-import type { ApodEntry, ApodKind } from "./Apod.ts";
-import { isValidIsoDate } from "./apodDates.ts";
-
-type Raw = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is Raw =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+import { isRecord } from "@/core/validation/guards";
+import { ApodError, isApodError } from "./Apod";
+import type { ApodEntry, ApodKind } from "./Apod";
+import { isValidIsoDate } from "./apodDates";
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 

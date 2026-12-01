@@ -1,16 +1,11 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
-import { Icon, type IconName } from "./Icon";
+import type { IconName } from "./Icon";
+import { IconButton } from "./IconButton";
 import { Label } from "./Label";
-
-const TONES = {
-  mint: "text-mint",
-  cyan: "text-cyan",
-  violet: "text-violet",
-  gold: "text-gold",
-};
+import { textTone, type Tone } from "./tones";
 
 type HeaderAction = {
   icon: IconName;
@@ -26,26 +21,13 @@ type ScreenHeaderProps = {
   trailing?: ReactNode;
   action?: HeaderAction;
   /** The screen's accent colour: the wordmark star and the eyebrow. */
-  tone?: keyof typeof TONES;
+  tone?: Extract<Tone, "mint" | "cyan" | "violet" | "gold">;
   children?: ReactNode;
 };
 
 function goBack() {
   if (router.canGoBack()) router.back();
   else router.replace("/");
-}
-
-function HeaderButton({ icon, label, onPress }: HeaderAction) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="h-11 w-11 items-center justify-center active:opacity-60"
-    >
-      <Icon name={icon} size={20} />
-    </Pressable>
-  );
 }
 
 /** Top of every screen: back, orbit wordmark, optional action, then the big title. */
@@ -73,12 +55,12 @@ export function ScreenHeader({
             <Text className="font-display text-[23px] tracking-[-1px] text-ink">
               orbit
             </Text>
-            <Text className={`ml-0.5 text-[12px] ${TONES[tone]}`}>✦</Text>
+            <Text className={`ml-0.5 text-[12px] ${textTone[tone]}`}>✦</Text>
           </View>
         </View>
 
-        <HeaderButton icon="back" label="Back" onPress={goBack} />
-        {action ? <HeaderButton {...action} /> : <View className="h-11 w-11" />}
+        <IconButton bare icon="back" label="Back" onPress={goBack} />
+        {action ? <IconButton bare {...action} /> : <View className="h-11 w-11" />}
       </View>
 
       {title ? (

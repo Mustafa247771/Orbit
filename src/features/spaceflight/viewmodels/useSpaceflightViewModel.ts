@@ -1,48 +1,38 @@
-import { timeAgo } from "@/core/time/timeAgo";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useAccountSet } from "@/core/storage/accountSet";
+import { timeAgo } from "@/core/time/timeAgo";
+import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import type { Article } from "../model/Article";
-import { newsService } from "../model/NewsService";
+import { parseArticles } from "../model/articleMapping";
+import { matchesCategory, type CategoryId } from "../model/categories";
+import { getLatestNews } from "../model/NewsService";
 
-// The API has no topics, so chips filter the loaded stories by keywords.
-export const CATEGORIES = [
-  { id: "all", label: "All", pattern: null },
-  { id: "launches", label: "Launches", pattern: /launch|rocket|booster/i },
-  {
-    id: "station",
-    label: "Station",
-    pattern: /\biss\b|space station|spacewalk/i,
-  },
-  { id: "moon", label: "Moon", pattern: /moon|lunar|artemis/i },
-  { id: "mars", label: "Mars", pattern: /mars|martian/i },
-  {
-    id: "science",
-    label: "Science",
-    pattern: /telescope|galaxy|nebula|exoplanet|asteroid/i,
-  },
-] as const;
-
-export type CategoryId = (typeof CATEGORIES)[number]["id"];
 export type ArticleView = Article & { meta: string };
 
-const TICKER_MS = 4000;
 const TICKER_STORIES = 5;
 
 export function useSpaceflightViewModel() {
+  const uid = useAuthSession().user?.uid ?? null;
+  const saved = useAccountSet<Article>(uid, "savedArticles", {
+    parse: (raw) => parseArticles(raw) ?? [],
+    idOf: (article) => String(article.id),
+    messages: {
+      loadFailed: "Your saved articles could not be loaded. Check your connection and try again.",
+    },
+  });
   const [articles, setArticles] = useState<Article[]>([]);
-  const [fetchedAt, setFetchedAt] = useState(0);
+  const [fetchedAt, setFetchedAt] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<CategoryId>("all");
-  const [saved, setSaved] = useState<ReadonlySet<number>>(() => new Set());
-  const [tick, setTick] = useState(0);
+  const [savedOpen, setSavedOpen] = useState(false);
 
   const load = useCallback(
-    () =>
-      newsService
-        .getLatest()
+    (force: boolean) =>
+      getLatestNews(force)
         .then(
           (latest) => {
             setArticles(latest);
@@ -63,59 +53,42 @@ export function useSpaceflightViewModel() {
   );
 
   useEffect(() => {
-    load();
+    // Deferred so the load's state updates do not run inside the effect itself.
+    const timer = setTimeout(() => void load(false), 0);
+    return () => clearTimeout(timer);
   }, [load]);
-
-  useEffect(() => {
-    const timer = setInterval(() => setTick((value) => value + 1), TICKER_MS);
-    return () => clearInterval(timer);
-  }, []);
 
   const refresh = useCallback(() => {
     setRefreshing(true);
-    load();
+    void load(true);
   }, [load]);
 
   const retry = useCallback(() => {
     setLoading(true);
-    load();
+    void load(true);
   }, [load]);
 
-  const views = useMemo<ArticleView[]>(
-    () =>
-      articles.map((article) => ({
+  const withMeta = useCallback(
+    (list: readonly Article[]): ArticleView[] =>
+      list.map((article) => ({
         ...article,
         meta: `${article.site} · ${timeAgo(article.publishedAt, fetchedAt)}`,
       })),
-    [articles, fetchedAt],
+    [fetchedAt],
   );
 
-  const filtered = useMemo(() => {
-    const pattern = CATEGORIES.find((item) => item.id === category)?.pattern;
-    return pattern
-      ? views.filter((article) =>
-          pattern.test(`${article.title} ${article.summary}`),
-        )
-      : views;
-  }, [views, category]);
+  const views = useMemo(() => withMeta(articles), [articles, withMeta]);
+  const savedViews = useMemo(() => withMeta(saved.items), [saved.items, withMeta]);
+
+  const filtered = useMemo(
+    () => views.filter((article) => matchesCategory(article, category)),
+    [views, category],
+  );
 
   const featured = filtered.find((article) => article.featured) ?? filtered[0];
-  const latest = filtered.filter((article) => article !== featured);
-  const headline = views.length
-    ? views[tick % Math.min(views.length, TICKER_STORIES)].title
-    : null;
-
-  const toggleSaved = useCallback((id: number) => {
-    setSaved((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
 
   const open = useCallback((article: Article) => {
-    WebBrowser.openBrowserAsync(article.url);
+    void WebBrowser.openBrowserAsync(article.url);
   }, []);
 
   return {
@@ -127,11 +100,20 @@ export function useSpaceflightViewModel() {
     category,
     setCategory,
     featured: featured ?? null,
-    latest,
-    headline,
-    tick,
-    saved,
-    toggleSaved,
+    latest: filtered.filter((article) => article !== featured),
+    headlines: views.slice(0, TICKER_STORIES).map((article) => article.title),
     open,
+    canSave: uid !== null,
+    isSaved: (id: number) => saved.has(String(id)),
+    toggleSaved: (id: number) => {
+      const article = articles.find((item) => item.id === id) ?? saved.items.find((item) => item.id === id);
+      if (article) saved.toggle(article);
+    },
+    saveError: saved.error,
+    retrySaved: saved.retry,
+    savedViews,
+    savedLoaded: saved.loaded,
+    savedOpen,
+    setSavedOpen,
   };
 }

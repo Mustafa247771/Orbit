@@ -1,4 +1,4 @@
-import { RefreshControl, View } from "react-native";
+import { View } from "react-native";
 
 import { Footnote } from "@/components/ui/Footnote";
 import { Label } from "@/components/ui/Label";
@@ -7,8 +7,8 @@ import { SectionLabel } from "@/components/ui/SectionLabel";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { Tag } from "@/components/ui/Tag";
-import colors from "@/theme/colors";
 import { FeaturedLaunch } from "../components/FeaturedLaunch";
+import { LaunchDetailsModal } from "../components/LaunchDetailsModal";
 import { LaunchRow } from "../components/LaunchRow";
 import { useLaunchesViewModel } from "../viewmodels/useLaunchesViewModel";
 
@@ -17,13 +17,7 @@ export default function LaunchesScreen() {
 
   return (
     <StarryScreen
-      refreshControl={
-        <RefreshControl
-          refreshing={vm.refreshing}
-          onRefresh={vm.refresh}
-          tintColor={colors.cyan}
-        />
-      }
+      refresh={{ refreshing: vm.refreshing, onRefresh: vm.refresh }}
     >
       <ScreenHeader
         tone="cyan"
@@ -45,7 +39,10 @@ export default function LaunchesScreen() {
       {vm.loading ? (
         <StateMessage loading message="Contacting launch control…" />
       ) : vm.featured ? (
-        <FeaturedLaunch launch={vm.featured} />
+        <FeaturedLaunch
+          launch={vm.featured}
+          onPress={() => vm.select(vm.featured)}
+        />
       ) : (
         <StateMessage
           title="Launch data unavailable"
@@ -68,6 +65,7 @@ export default function LaunchesScreen() {
               key={launch.id}
               launch={launch}
               last={index === vm.upcoming.length - 1}
+              onPress={() => vm.select(launch)}
             />
           ))}
         </View>
@@ -76,6 +74,13 @@ export default function LaunchesScreen() {
       <Footnote>
         Launch data from The Space Devs · times in your local timezone
       </Footnote>
+      <LaunchDetailsModal
+        launch={vm.selected}
+        onClose={() => vm.select(null)}
+        onCalendar={() => void vm.addToCalendar()}
+        adding={vm.addingCalendar}
+        error={vm.calendarError}
+      />
     </StarryScreen>
   );
 }

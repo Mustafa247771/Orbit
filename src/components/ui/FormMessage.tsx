@@ -1,15 +1,11 @@
 import { Text } from "react-native";
 
-const TONES = {
-  danger: "text-danger",
-  accent: "text-accent",
-  gold: "text-gold",
-  muted: "text-muted",
-};
+import { textTone, type Tone } from "./tones";
+
 
 type FormMessageProps = {
   children?: string | null;
-  tone?: keyof typeof TONES;
+  tone?: Extract<Tone, "danger" | "accent" | "gold" | "muted">;
   size?: "xs" | "sm";
   /** Spacing only, e.g. "mt-2". */
   className?: string;
@@ -28,7 +24,7 @@ export function FormMessage({
     <Text
       accessibilityLiveRegion="polite"
       accessibilityRole={tone === "danger" ? "alert" : undefined}
-      className={`${size === "xs" ? "text-xs leading-5" : "text-sm leading-6"} ${TONES[tone]} ${className}`}
+      className={`${size === "xs" ? "text-xs leading-5" : "text-sm leading-6"} ${textTone[tone]} ${className}`}
     >
       {children}
     </Text>

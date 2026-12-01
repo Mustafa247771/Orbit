@@ -1,19 +1,19 @@
+import { View } from "react-native";
+
 import { Footnote } from "@/components/ui/Footnote";
+import { FormMessage } from "@/components/ui/FormMessage";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { StateMessage } from "@/components/ui/StateMessage";
-import colors from "@/theme/colors";
-import { RefreshControl, View } from "react-native";
 import { ArticleRow } from "../components/ArticleRow";
 import { CategoryChips } from "../components/CategoryChips";
 import { FeaturedArticle } from "../components/FeaturedArticle";
 import { NewsSkeleton } from "../components/NewsSkeleton";
 import { NewsTicker } from "../components/NewsTicker";
-import {
-  CATEGORIES,
-  useSpaceflightViewModel,
-} from "../viewmodels/useSpaceflightViewModel";
+import { SavedArticlesSheet } from "../components/SavedArticlesSheet";
+import { CATEGORIES } from "../model/categories";
+import { useSpaceflightViewModel } from "../viewmodels/useSpaceflightViewModel";
 
 export default function SpaceflightScreen() {
   const vm = useSpaceflightViewModel();
@@ -21,33 +21,32 @@ export default function SpaceflightScreen() {
 
   return (
     <StarryScreen
-      refreshControl={
-        <RefreshControl
-          refreshing={vm.refreshing}
-          onRefresh={vm.refresh}
-          tintColor={colors.cyan}
-        />
-      }
+      refresh={{ refreshing: vm.refreshing, onRefresh: vm.refresh }}
     >
       <ScreenHeader
         tone="cyan"
         eyebrow="Spaceflight news"
         title={"Signal from\nthe frontier."}
-        action={{
-          icon: "bookmark",
-          label: "Saved articles",
-          onPress: () => {},
-        }}
+        action={
+          vm.canSave
+            ? {
+                icon: "bookmark",
+                label: "Saved articles",
+                onPress: () => vm.setSavedOpen(true),
+              }
+            : undefined
+        }
       />
 
-      {vm.headline ? (
-        <NewsTicker headline={vm.headline} tick={vm.tick} />
-      ) : null}
+      <NewsTicker headlines={vm.headlines} />
       <CategoryChips
         categories={CATEGORIES}
         value={vm.category}
         onChange={vm.setCategory}
       />
+      {vm.savedOpen ? null : (
+        <FormMessage className="mx-5 mt-3">{vm.saveError}</FormMessage>
+      )}
 
       {vm.loading ? (
         <NewsSkeleton />
@@ -70,10 +69,12 @@ export default function SpaceflightScreen() {
                 <ArticleRow
                   key={article.id}
                   article={article}
-                  saved={vm.saved.has(article.id)}
                   last={index === vm.latest.length - 1}
                   onOpen={() => vm.open(article)}
-                  onToggleSaved={() => vm.toggleSaved(article.id)}
+                  saved={vm.isSaved(article.id)}
+                  onToggleSaved={
+                    vm.canSave ? () => vm.toggleSaved(article.id) : undefined
+                  }
                 />
               ))}
             </View>
@@ -84,6 +85,16 @@ export default function SpaceflightScreen() {
       )}
 
       <Footnote>News via Spaceflight News API</Footnote>
+      <SavedArticlesSheet
+        visible={vm.savedOpen}
+        onClose={() => vm.setSavedOpen(false)}
+        articles={vm.savedViews}
+        loaded={vm.savedLoaded}
+        error={vm.saveError}
+        onRetry={vm.retrySaved}
+        onOpen={vm.open}
+        onRemove={vm.toggleSaved}
+      />
     </StarryScreen>
   );
 }

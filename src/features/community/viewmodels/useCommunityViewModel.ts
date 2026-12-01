@@ -1,26 +1,31 @@
 import { router } from "expo-router";
 import { useCallback, useMemo } from "react";
 
-import { RANK } from "@/features/achievements/model/sampleAchievements";
+import { timeAgo } from "@/core/time/timeAgo";
+import { useAchievements } from "@/features/achievements/viewmodels/AchievementsProvider";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { initialsOf, nameOf } from "@/features/profile/model/profileNames";
 import { useAccountProfile } from "@/features/profile/viewmodels/ProfileProvider";
-import { communityBackend } from "../model/communityRepository";
-import type { AuthorSnapshot } from "../model/communityTypes";
-import type { CommentView, ObserverView, PostView } from "../model/communityViews";
-import { formatAgo } from "../model/formatAgo";
+import type { AuthorSnapshot, CommunityPost } from "../model/communityTypes";
+import {
+  ONLINE_WINDOW_MS,
+  type CommentView,
+  type ObserverView,
+  type PostView,
+} from "../model/communityViews";
 import { useAutoPublish } from "./useAutoPublish";
 import { useComments } from "./useComments";
 import { useCompose } from "./useCompose";
 import { useFeed } from "./useFeed";
 import { useFollowing } from "./useFollowing";
 import { useObserverSearch } from "./useObserverSearch";
-import { ONLINE_WINDOW_MS, usePresence } from "./usePresence";
+import { usePresence } from "./usePresence";
 import { useReport } from "./useReport";
 
 export function useCommunityViewModel() {
   const { user } = useAuthSession();
   const { defaultLocation } = useAccountProfile();
+  const { rank } = useAchievements();
   const uid = user?.uid ?? null;
   const name = user ? nameOf(user) : "Observer";
   const author = useMemo<AuthorSnapshot | null>(
@@ -30,10 +35,10 @@ export function useCommunityViewModel() {
             uid,
             name,
             initials: initialsOf(name),
-            rank: `${RANK.title} · Lv ${RANK.level}`,
+            rank: rank.title,
           }
         : null,
-    [uid, name],
+    [uid, name, rank.title],
   );
   const following = useFollowing(uid);
   const feed = useFeed(uid, defaultLocation, following);
@@ -45,23 +50,25 @@ export function useCommunityViewModel() {
   const search = useObserverSearch(uid, following);
   const { now } = presence;
 
-  const observerView = (observer: (typeof presence.observers)[number]): ObserverView => ({
+  const observerView = (
+    observer: (typeof presence.observers)[number],
+  ): ObserverView => ({
     ...observer,
     online: now - observer.lastActiveAt < ONLINE_WINDOW_MS,
     own: observer.uid === uid,
     following: following.ids.includes(observer.uid),
   });
-  const posts: PostView[] = feed.posts.map((post) => ({
+  const viewPost = (post: CommunityPost): PostView => ({
     ...post,
-    ago: formatAgo(post.createdAt, now),
+    ago: timeAgo(post.createdAt, now, "compact"),
     own: post.author.uid === uid,
     starred: uid !== null && post.starredBy.includes(uid),
     seen: uid !== null && post.seenBy.includes(uid),
     following: following.ids.includes(post.author.uid),
-  }));
+  });
   const commentItems: CommentView[] = comments.items.map((comment) => ({
     ...comment,
-    ago: formatAgo(comment.createdAt, now),
+    ago: timeAgo(comment.createdAt, now, "compact"),
     own: comment.author.uid === uid,
   }));
   const logSighting = useCallback(() => router.push("/sightings/new"), []);
@@ -74,7 +81,7 @@ export function useCommunityViewModel() {
     identity: { initials: author?.initials ?? "?", signedIn: uid !== null },
     feed: {
       ...feed,
-      posts,
+      viewPost,
       refresh,
     },
     presence: { ...presence, observers: presence.observers.map(observerView) },
@@ -87,6 +94,5 @@ export function useCommunityViewModel() {
       results: search.results.map(observerView),
     },
     navigation: { logSighting },
-    localMode: communityBackend === "local",
   };
 }

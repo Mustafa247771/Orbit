@@ -1,13 +1,13 @@
-import { eciAxesToScene, eciToScene } from "@/core/orbit/frames";
+import { eciToScene } from "@/core/orbit/frames";
 import {
   fromSatelliteElements,
-  positionEci,
   stateEci,
   type TrackedSatellite,
 } from "@/core/orbit/propagate";
 import type { Vec3 } from "@/core/orbit/types";
 import type { CatalogueObject } from "@/core/satellites/catalogueTypes";
 
+// Position in Earth radii; velocity in Earth radii per second.
 export type SceneState = {
   position: Vec3;
   velocity: Vec3;
@@ -38,30 +38,11 @@ export class OrbitCatalogue {
     const orbit = this.get(id);
     const state = orbit ? stateEci(orbit.satrec, date) : null;
 
-    if (
-      !state ||
-      ![
-        ...Object.values(state.position),
-        ...Object.values(state.velocity),
-      ].every(Number.isFinite)
-    )
-      return null;
+    if (!state) return null;
 
     return {
       position: eciToScene(state.position),
       velocity: eciToScene(state.velocity),
     };
-  }
-
-  scenePosition(id: number, date: Date): Vec3 | null {
-    const orbit = this.get(id);
-    const position = orbit ? positionEci(orbit.satrec, date) : null;
-    return position ? eciToScene(position) : null;
-  }
-
-  sceneVelocity(id: number, date: Date): Vec3 | null {
-    const orbit = this.get(id);
-    const state = orbit ? stateEci(orbit.satrec, date) : null;
-    return state ? eciAxesToScene(state.velocity) : null;
   }
 }

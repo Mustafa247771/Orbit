@@ -1,11 +1,12 @@
+import "./helpers/register-source-aliases.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
+const {
   feedEmptyMessage,
   isFeedOfflineError,
   matchesFeedScope,
   mergeFeedPosts,
-} from "../src/features/community/viewmodels/feedPolicy.ts";
+} = await import("../src/features/community/model/feedPolicy.ts");
 
 test("only connection failures mark the feed offline", () => {
   for (const code of [
@@ -23,7 +24,13 @@ test("only connection failures mark the feed offline", () => {
     "unknown",
   ])
     assert.equal(isFeedOfflineError({ code }), false, code);
-  for (const failure of [null, undefined, "unavailable", new Error("offline"), { code: 5 }])
+  for (const failure of [
+    null,
+    undefined,
+    "unavailable",
+    new Error("offline"),
+    { code: 5 },
+  ])
     assert.equal(isFeedOfflineError(failure), false);
 });
 
@@ -77,11 +84,21 @@ const post = (id, patch = {}) => ({
 test("nearby requires a default location and coordinates on the post", () => {
   assert.equal(matchesFeedScope(post("a"), "nearby", null, []), false);
   assert.equal(
-    matchesFeedScope(post("a", { latitude: null }), "nearby", { latitude: 0, longitude: 0 }, []),
+    matchesFeedScope(
+      post("a", { latitude: null }),
+      "nearby",
+      { latitude: 0, longitude: 0 },
+      [],
+    ),
     false,
   );
   assert.equal(
-    matchesFeedScope(post("a", { longitude: null }), "nearby", { latitude: 0, longitude: 0 }, []),
+    matchesFeedScope(
+      post("a", { longitude: null }),
+      "nearby",
+      { latitude: 0, longitude: 0 },
+      [],
+    ),
     false,
   );
 });
@@ -90,14 +107,27 @@ test("nearby rejects posts just beyond 150 km, including saved posts from an old
   const latitudeAtKm = (km) => ((km / 6371) * 180) / Math.PI;
   const origin = { latitude: 0, longitude: 0 };
   assert.equal(
-    matchesFeedScope(post("a", { latitude: latitudeAtKm(149.99) }), "nearby", origin, []),
+    matchesFeedScope(
+      post("a", { latitude: latitudeAtKm(149.99) }),
+      "nearby",
+      origin,
+      [],
+    ),
     true,
   );
   assert.equal(
-    matchesFeedScope(post("a", { latitude: latitudeAtKm(150.01) }), "nearby", origin, []),
+    matchesFeedScope(
+      post("a", { latitude: latitudeAtKm(150.01) }),
+      "nearby",
+      origin,
+      [],
+    ),
     false,
   );
-  assert.equal(matchesFeedScope(post("a"), "nearby", { latitude: 30, longitude: 31 }, []), false);
+  assert.equal(
+    matchesFeedScope(post("a"), "nearby", { latitude: 30, longitude: 31 }, []),
+    false,
+  );
 });
 
 test("nearby crosses the antimeridian correctly", () => {
@@ -114,13 +144,24 @@ test("nearby crosses the antimeridian correctly", () => {
 
 test("following only shows followed authors; an empty list stays empty", () => {
   assert.equal(matchesFeedScope(post("a"), "following", null, []), false);
-  assert.equal(matchesFeedScope(post("a"), "following", null, ["observer-b"]), false);
-  assert.equal(matchesFeedScope(post("a"), "following", null, ["observer-a"]), true);
+  assert.equal(
+    matchesFeedScope(post("a"), "following", null, ["observer-b"]),
+    false,
+  );
+  assert.equal(
+    matchesFeedScope(post("a"), "following", null, ["observer-a"]),
+    true,
+  );
 });
 
 test("global permits posts without location or follows", () => {
   assert.equal(
-    matchesFeedScope(post("a", { latitude: null, longitude: null }), "global", null, []),
+    matchesFeedScope(
+      post("a", { latitude: null, longitude: null }),
+      "global",
+      null,
+      [],
+    ),
     true,
   );
 });

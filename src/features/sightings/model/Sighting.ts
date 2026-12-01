@@ -13,6 +13,7 @@ export type SightingLocation = {
 
 export type Sighting = {
   id: string;
+  ownerUid: string | null;
   objectId: string;
   objectName: string;
   caption: string;
@@ -20,12 +21,18 @@ export type Sighting = {
   photoUri: string;
   location: SightingLocation | null;
   visibility: SightingVisibility;
-  syncStatus: "local" | "pending-upload";
 };
 
 export type NewSightingDraft = Omit<
   Sighting,
-  "id" | "photoUri" | "syncStatus"
+  "id" | "photoUri" | "ownerUid"
 > & {
+  ownerUid: string;
   sourcePhotoUri: string;
 };
+
+export const SIGHTING_OBJECTS = [
+  { value: "25544", label: "ISS", name: "International Space Station" },
+  { value: "satellite", label: "Satellite", name: "Satellite" },
+  { value: "other", label: "Other", name: "Other sky object" },
+] as const;

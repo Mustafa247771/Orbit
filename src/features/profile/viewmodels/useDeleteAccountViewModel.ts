@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
 import { deleteAccountDocs } from "@/core/storage/cloudDoc";
-import { authErrorMessage, errorCode } from "@/features/auth/model/authErrors";
+import { authErrorMessage, isWrongPassword } from "@/features/auth/model/authErrors";
 import {
   deleteAccount,
   reauthenticateWithGoogle,
@@ -9,17 +9,12 @@ import {
   signInMethod,
 } from "@/features/auth/model/AuthService";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
-import { removeLegacyFavorites } from "@/features/apod/model/ApodFavoritesRepository";
-import { deleteAvatar } from "../model/avatarStorage";
-import { useAccountProfile } from "./ProfileProvider";
 
 const CONFIRM_WORD = "DELETE";
-// Account documents removed with the account (every signed-in feature that syncs).
-const ACCOUNT_DOCS = ["profile", "apodFavorites", "tracking"];
 const DOCS_FAILED =
   "We could not remove your saved data, so your account was not deleted. Check your connection and try again.";
-
-const WRONG_PASSWORD_CODES = ["auth/invalid-credential", "auth/wrong-password"];
+const ACCOUNT_FAILED =
+  "Your saved data was removed, but the account itself could not be deleted. Check your connection and try again.";
 
 type Method = "password" | "google" | null;
 type FieldErrors = { confirmText?: string; password?: string };
@@ -34,7 +29,6 @@ function currentMethod(): Method {
 
 export function useDeleteAccountViewModel() {
   const { user } = useAuthSession();
-  const { profile, purge } = useAccountProfile();
   const submitting = useRef(false);
   const [visible, setVisible] = useState(false);
   const [method, setMethod] = useState<Method>(null);
@@ -95,23 +89,22 @@ export function useDeleteAccountViewModel() {
       if (method === "password") await reauthenticateWithPassword(password);
       if (method === "google" && !(await reauthenticateWithGoogle())) return;
 
-      const uid = user.uid;
-      const photoUri = profile?.photoUri ?? null;
       // Firestore rules need the user signed in, so the data goes first. If it
       // cannot be removed, stop and keep the account so nothing is orphaned.
-      const removed = await deleteAccountDocs(uid, ACCOUNT_DOCS);
+      const removed = await deleteAccountDocs(user.uid);
       if (removed.error) {
         setError(DOCS_FAILED);
         return;
       }
-      await deleteAccount();
-      // Cleanup comes after the account is gone, so a failure here is ignored.
-      await purge(uid).catch(() => undefined);
-      await removeLegacyFavorites(uid);
-      deleteAvatar(photoUri);
+      try {
+        await deleteAccount();
+      } catch {
+        // Submitting again reauthenticates, finds no documents and retries the delete.
+        setError(ACCOUNT_FAILED);
+      }
       // The root route guard leaves the profile screen once auth state is null.
     } catch (failure) {
-      if (WRONG_PASSWORD_CODES.includes(errorCode(failure))) {
+      if (isWrongPassword(failure)) {
         setFieldErrors({ password: "That password is not correct." });
       } else {
         setError(authErrorMessage(failure));

@@ -1,6 +1,7 @@
-import type { ApodEntry } from "./Apod.ts";
-import { isValidIsoDate } from "./apodDates.ts";
-import { apodPageUrl, describeVideo } from "./apodParsing.ts";
+import { isRecord } from "@/core/validation/guards";
+import type { ApodEntry } from "./Apod";
+import { isValidIsoDate } from "./apodDates";
+import { apodPageUrl, describeVideo } from "./apodParsing";
 
 // NASA moved every APOD page to science.nasa.gov (apod.nasa.gov only redirects there).
 // Each day is a post whose page has a "media detail hero": the picture or video, the
@@ -123,9 +124,6 @@ export function parseApodPage(html: string, date: string, extras: PageExtras = {
   const hdUrl = link ? cleanUrl(attribute(link[0], "href")) : null;
   return { ...base, kind: "image", imageUrl, hdUrl, videoUrl: null, thumbnailUrl: null };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const rendered = (value: unknown): string =>
   isRecord(value) && typeof value.rendered === "string" ? value.rendered : "";

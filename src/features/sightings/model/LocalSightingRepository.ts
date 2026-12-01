@@ -1,56 +1,48 @@
-import { Directory, File, Paths } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 
+import { enqueueByKey } from "@/core/async/keyedQueue";
+import { readJson, writeJson } from "@/core/storage/jsonFile";
 import type { NewSightingDraft, Sighting } from "./Sighting";
-import type { SightingRepository } from "./SightingRepository";
+import { parseSightings } from "./sightingParsing";
+import { persistPhoto } from "./persistPhoto";
 
-const sightingsDirectory = new Directory(Paths.document, "sightings");
-const sightingsIndex = new File(Paths.document, "sightings.json");
+const INDEX = "sightings.json";
 
-function ensureStorage() {
-  if (!sightingsDirectory.exists) {
-    sightingsDirectory.create({ idempotent: true, intermediates: true });
-  }
-  if (!sightingsIndex.exists) {
-    sightingsIndex.create({ intermediates: true });
-    sightingsIndex.write("[]");
-  }
-}
-
-function photoExtension(uri: string) {
-  const match = uri.match(/\.(jpe?g|png|heic|webp)(?:\?|$)/i);
-  return match ? match[1].toLowerCase().replace("jpeg", "jpg") : "jpg";
-}
-
-export class LocalSightingRepository implements SightingRepository {
-  async list(): Promise<Sighting[]> {
-    ensureStorage();
-    try {
-      return JSON.parse(await sightingsIndex.text()) as Sighting[];
-    } catch {
-      return [];
-    }
-  }
-
-  async save(draft: NewSightingDraft): Promise<Sighting> {
-    ensureStorage();
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const source = new File(draft.sourcePhotoUri);
-    const storedPhoto = new File(
-      sightingsDirectory,
-      `${id}.${photoExtension(draft.sourcePhotoUri)}`,
+async function readSightings(): Promise<Sighting[]> {
+  const raw = await readJson(INDEX);
+  if (raw === null && !new File(Paths.document, INDEX).exists) return [];
+  const sightings = parseSightings(raw);
+  if (!sightings)
+    throw new Error(
+      "Your sighting journal could not be read. Try again before saving a new sighting.",
     );
-    await source.copy(storedPhoto);
-
-    const sighting: Sighting = {
-      ...draft,
-      id,
-      photoUri: storedPhoto.uri,
-      syncStatus: draft.visibility === "community" ? "pending-upload" : "local",
-    };
-    const sightings = await this.list();
-    sightingsIndex.write(JSON.stringify([sighting, ...sightings]));
-    return sighting;
-  }
+  return sightings;
 }
 
-export const sightingRepository = new LocalSightingRepository();
+export function listSightings(uid: string): Promise<Sighting[]> {
+  return enqueueByKey(INDEX, async () => {
+    let sightings = await readSightings();
+    // Entries written before accounts existed have no owner; the first
+    // signed-in user to open the journal on this device keeps them.
+    if (sightings.some((sighting) => !sighting.ownerUid)) {
+      sightings = sightings.map((sighting) =>
+        sighting.ownerUid ? sighting : { ...sighting, ownerUid: uid },
+      );
+      await writeJson(INDEX, sightings);
+    }
+    return sightings.filter((sighting) => sighting.ownerUid === uid);
+  });
+}
+
+export function saveSighting(draft: NewSightingDraft): Promise<Sighting> {
+  return enqueueByKey(INDEX, async () => {
+    if (!draft.ownerUid) throw new Error("Sign in before saving a sighting.");
+    const sightings = await readSightings();
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const { sourcePhotoUri, ...details } = draft;
+    const photoUri = await persistPhoto(sourcePhotoUri, id);
+    const sighting = { ...details, id, photoUri };
+    await writeJson(INDEX, [sighting, ...sightings]);
+    return sighting;
+  });
+}

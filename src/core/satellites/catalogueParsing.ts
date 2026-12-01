@@ -1,4 +1,5 @@
-import { CelesTrakHttpError } from "./CelesTrakService";
+import { isRecord } from "@/core/validation/guards";
+import { RequestError } from "@/core/network/requestJson";
 import {
   COLLECTIONS,
   type Catalogue,
@@ -7,11 +8,7 @@ import {
   type ObjectKind,
   type Types,
 } from "./catalogueTypes";
-import {
-  isRecord,
-  parseElements,
-  type SatelliteElements,
-} from "./SatelliteData";
+import { parseElements, type SatelliteElements } from "./SatelliteData";
 
 function objectKind(value: unknown): ObjectKind {
   const type = String(value ?? "")
@@ -26,10 +23,10 @@ function objectKind(value: unknown): ObjectKind {
 }
 
 export function failureMessage(label: string, error: unknown) {
-  if (error instanceof CelesTrakHttpError)
+  if (error instanceof RequestError && error.kind === "http")
     return `CelesTrak could not update ${label} (HTTP ${error.status}). Automatic updates are paused. Please try again later.`;
 
-  if (error instanceof Error && error.name === "AbortError")
+  if (error instanceof RequestError && error.kind === "timeout")
     return `The ${label} download timed out. Please try again later.`;
 
   return `The ${label} data could not be updated. Please check your connection or try again later.`;

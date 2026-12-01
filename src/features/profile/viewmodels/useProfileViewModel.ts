@@ -1,14 +1,15 @@
 import Constants from "expo-constants";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 
-import { BADGES, RANK } from "@/features/achievements/model/sampleAchievements";
+import { formatMonthYear } from "@/core/time/format";
+import { useRankSummary } from "@/features/achievements/viewmodels/useRankSummary";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { useLogoutViewModel } from "@/features/auth/viewmodels/useLogoutViewModel";
-import { sightingRepository } from "@/features/sightings/model/LocalSightingRepository";
-import { DEFAULT_ACCOUNT_SETTINGS, LEAD_TIME_OPTIONS } from "../model/Profile";
+import { listSightings } from "@/features/sightings/model/LocalSightingRepository";
+import { DEFAULT_ACCOUNT_SETTINGS, type ObservationMode } from "../model/Profile";
 import { handleOf, initialsOf, nameOf } from "../model/profileNames";
-import { useAccountProfile, useDeviceSettings } from "./ProfileProvider";
+import { useAccountProfile } from "./ProfileProvider";
 import { useAvatarViewModel } from "./useAvatarViewModel";
 import { useDeleteAccountViewModel } from "./useDeleteAccountViewModel";
 import { useEditProfileViewModel } from "./useEditProfileViewModel";
@@ -16,37 +17,28 @@ import { useLocationsViewModel } from "./useLocationsViewModel";
 import { useManageLocations } from "./useManageLocations";
 import { useNotificationSettings } from "./useNotificationSettings";
 
-const BADGES_EARNED = BADGES.filter((badge) => badge.earnedAt !== null).length;
-
-function memberSince(createdAt: string | null): string | null {
-  if (!createdAt) return null;
-
-  return new Date(createdAt).toLocaleDateString([], {
-    month: "short",
-    year: "numeric",
-  });
-}
-
 export function useProfileViewModel() {
   const logout = useLogoutViewModel();
   const { user } = useAuthSession();
   const account = useAccountProfile();
-  const device = useDeviceSettings();
   const edit = useEditProfileViewModel();
   const avatar = useAvatarViewModel();
   const locationManager = useLocationsViewModel();
   const manageLocations = useManageLocations();
   const deleteAccount = useDeleteAccountViewModel();
   const notifications = useNotificationSettings();
+  const { rank, badgesEarned } = useRankSummary();
+  const uid = user?.uid;
   const [sightingCount, setSightingCount] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
-      sightingRepository
-        .list()
-        .then((sightings) => setSightingCount(sightings.length))
-        .catch(() => setSightingCount(0));
-    }, []),
+      if (!uid) return setSightingCount(0);
+      listSightings(uid).then(
+        (sightings) => setSightingCount(sightings.length),
+        () => setSightingCount(0),
+      );
+    }, [uid]),
   );
 
   const name = user ? nameOf(user) : "Observer";
@@ -57,34 +49,15 @@ export function useProfileViewModel() {
     name,
     handle: user ? handleOf(user) : "observer",
     initials: initialsOf(name),
-    rank: `${RANK.title} · Lv ${RANK.level}`,
+    rank,
     city: defaultCity,
-    since: memberSince(user?.createdAt ?? null),
+    since: user?.createdAt ? formatMonthYear(user.createdAt) : null,
   };
 
-  const stats = useMemo(
-    () => [
-      { label: "Sightings", value: String(sightingCount) },
-      { label: "Badges", value: String(BADGES_EARNED) },
-    ],
-    [sightingCount],
-  );
-
-  const changeLeadTime = useCallback(
-    (direction: 1 | -1) => {
-      const index = LEAD_TIME_OPTIONS.findIndex(
-        (value) => value === settings.leadMinutes,
-      );
-      const next = Math.max(
-        0,
-        Math.min(LEAD_TIME_OPTIONS.length - 1, index + direction),
-      );
-      account.updateSettings({
-        leadMinutes: LEAD_TIME_OPTIONS[next],
-      });
-    },
-    [account, settings.leadMinutes],
-  );
+  const stats = [
+    { label: "Sightings", value: String(sightingCount) },
+    { label: "Badges", value: String(badgesEarned) },
+  ];
 
   return {
     hero,
@@ -102,9 +75,9 @@ export function useProfileViewModel() {
     deleteAccount,
     notifications,
     settings,
-    deviceSettings: device.settings,
-    updateDevice: device.update,
-    changeLeadTime,
+    changeLeadTime: (leadMinutes: number) => account.updateSettings({ leadMinutes }),
+    changeObservationMode: (observationMode: ObservationMode) =>
+      account.updateSettings({ observationMode }),
     version: Constants.expoConfig?.version ?? "",
   };
 }

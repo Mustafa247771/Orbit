@@ -1,179 +1,154 @@
-import * as Haptics from "expo-haptics";
-import { useLocalSearchParams } from "expo-router";
-import { DeviceMotion, Magnetometer } from "expo-sensors";
 import { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { cardinalDirection } from "@/core/orbit/observer";
+import { angularDelta } from "@/core/orbit/angles";
+import { impactHaptic, successHaptic } from "@/core/preferences";
+import { useDeviceOrientation } from "./useDeviceOrientation";
+import { useSatelliteBearing } from "./useSatelliteBearing";
 
-const TARGET_AZIMUTH = 312;
-const TARGET_ELEVATION = 48;
-const AZIMUTH_TOLERANCE = 6;
-const ELEVATION_TOLERANCE = 7;
-
-type SensorState = "checking" | "active" | "unavailable" | "denied";
-
-export type SkyTarget = {
-  azimuth: string;
-  elevation: string;
-  visible: string;
-};
-
-const TARGET: SkyTarget = {
-  azimuth: `${TARGET_AZIMUTH}° NW`,
-  elevation: `${TARGET_ELEVATION}°`,
-  visible: "6 min",
-};
-
-function normalizeAngle(value: number) {
-  return ((value % 360) + 360) % 360;
-}
-
-function shortestAngle(from: number, to: number) {
-  return ((to - from + 540) % 360) - 180;
-}
-
-function cardinalDirection(heading: number) {
-  const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  return directions[Math.round(heading / 45) % directions.length];
-}
-
-function guidanceFor(
-  sensorState: SensorState,
-  aligned: boolean,
-  azimuthDifference: number,
-  elevationDifference: number,
-) {
-  if (sensorState === "checking") return "Calibrating your sky view…";
-  if (sensorState === "denied")
-    return "Sensor access is off — use the numeric bearings below";
-  if (sensorState === "unavailable")
-    return "Sensors unavailable — follow the numeric bearings";
-  if (aligned) return "Target aligned — look up now";
-
-  const turn =
-    Math.abs(azimuthDifference) < AZIMUTH_TOLERANCE
-      ? "Hold this direction"
-      : azimuthDifference > 0
-        ? "Turn slowly right"
-        : "Turn slowly left";
-  const tilt =
-    Math.abs(elevationDifference) < ELEVATION_TOLERANCE
-      ? "keep your tilt"
-      : elevationDifference > 0
-        ? "tilt upward"
-        : "tilt downward";
-
-  return `${turn} and ${tilt}`;
-}
+export type SkyTarget = { azimuth: string; elevation: string; visible: string };
 
 export function useSkyFinderViewModel() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [heading, setHeading] = useState(276);
-  const [elevation, setElevation] = useState(34);
-  const [sensorState, setSensorState] = useState<SensorState>("checking");
-  const [vibration, setVibration] = useState(true);
+  const noradId =
+    Number.isSafeInteger(Number(id)) && Number(id) > 0 ? Number(id) : 25544;
+  const { bearing, targetName, dataState, locationBlocked } =
+    useSatelliteBearing(noradId);
+  const {
+    heading: headingReading,
+    elevation,
+    sensorState,
+  } = useDeviceOrientation();
+  const heading = headingReading.degrees;
+  const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const wasAligned = useRef(false);
+  const lastPulseAt = useRef(0);
+
+  const reliable =
+    sensorState === "active" &&
+    headingReading.reference === "true" &&
+    headingReading.calibrated;
+  const azimuthDifference =
+    bearing !== null && heading !== null
+      ? angularDelta(heading, bearing.azimuth)
+      : 0;
+  const elevationDifference =
+    bearing !== null && elevation !== null ? bearing.elevation - elevation : 0;
+  const aligned = Boolean(
+    reliable &&
+    bearing &&
+    bearing.elevation > 0 &&
+    heading !== null &&
+    elevation !== null &&
+    Math.abs(azimuthDifference) < 6 &&
+    Math.abs(elevationDifference) < 8,
+  );
+  const guidance = (() => {
+    if (!bearing) return dataState;
+    if (bearing.elevation < 0)
+      return "Satellite is below your horizon right now";
+    if (sensorState === "denied")
+      return "Sensors denied — use the numeric bearings";
+    if (sensorState === "unavailable")
+      return "Sensors unavailable � use the numeric bearings";
+    if (headingReading.reference === "magnetic")
+      return "True north unavailable � use the numeric bearings";
+    if (
+      sensorState !== "active" ||
+      !reliable ||
+      heading === null ||
+      elevation === null
+    )
+      return "Calibrating compass — numeric target below";
+    if (aligned) return "Target aligned — look toward the sky";
+    const turn =
+      Math.abs(azimuthDifference) < 6
+        ? "Hold this direction"
+        : azimuthDifference > 0
+          ? "Turn slowly right"
+          : "Turn slowly left";
+    const tilt =
+      Math.abs(elevationDifference) < 8
+        ? "hold tilt"
+        : elevationDifference > 0
+          ? "tilt upward"
+          : "tilt downward";
+    return `${turn} and ${tilt}`;
+  })();
 
   useEffect(() => {
-    let magnetometerSubscription: { remove: () => void } | undefined;
-    let motionSubscription: { remove: () => void } | undefined;
-    let mounted = true;
-
-    async function startSensors() {
-      try {
-        const [magnetometerAvailable, motionAvailable] = await Promise.all([
-          Magnetometer.isAvailableAsync(),
-          DeviceMotion.isAvailableAsync(),
-        ]);
-
-        if (!mounted) return;
-        if (!magnetometerAvailable || !motionAvailable) {
-          setSensorState("unavailable");
-          return;
-        }
-
-        const [magnetometerPermission, motionPermission] = await Promise.all([
-          Magnetometer.requestPermissionsAsync(),
-          DeviceMotion.requestPermissionsAsync(),
-        ]);
-
-        if (!mounted) return;
-        if (!magnetometerPermission.granted || !motionPermission.granted) {
-          setSensorState("denied");
-          return;
-        }
-
-        Magnetometer.setUpdateInterval(120);
-        DeviceMotion.setUpdateInterval(120);
-
-        magnetometerSubscription = Magnetometer.addListener(({ x, y }) => {
-          const calculatedHeading = normalizeAngle(
-            Math.atan2(y, x) * (180 / Math.PI) - 90,
-          );
-          setHeading((current) => current * 0.82 + calculatedHeading * 0.18);
-        });
-
-        motionSubscription = DeviceMotion.addListener(({ rotation }) => {
-          if (!rotation) return;
-          const pitchDegrees = Math.abs(rotation.beta * (180 / Math.PI));
-          const calculatedElevation = Math.max(
-            0,
-            Math.min(90, 90 - pitchDegrees),
-          );
-          setElevation((current) => current * 0.8 + calculatedElevation * 0.2);
-        });
-
-        setSensorState("active");
-      } catch {
-        if (mounted) setSensorState("unavailable");
-      }
+    if (
+      !hapticsEnabled ||
+      !reliable ||
+      !bearing ||
+      bearing.elevation < 0 ||
+      heading === null ||
+      elevation === null
+    ) {
+      wasAligned.current = false;
+      return;
     }
-
-    startSensors();
-
-    return () => {
-      mounted = false;
-      magnetometerSubscription?.remove();
-      motionSubscription?.remove();
-    };
-  }, []);
-
-  const azimuthDifference = shortestAngle(heading, TARGET_AZIMUTH);
-  const elevationDifference = TARGET_ELEVATION - elevation;
-  const aligned =
-    Math.abs(azimuthDifference) < AZIMUTH_TOLERANCE &&
-    Math.abs(elevationDifference) < ELEVATION_TOLERANCE;
-
-  useEffect(() => {
-    if (aligned && !wasAligned.current && vibration) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-        () => undefined,
-      );
+    const distance = Math.hypot(azimuthDifference, elevationDifference);
+    const at = Date.now();
+    if (aligned && !wasAligned.current) {
+      lastPulseAt.current = at;
+      successHaptic();
+    } else if (
+      !aligned &&
+      distance < 35 &&
+      at - lastPulseAt.current > (distance < 12 ? 1300 : 3000)
+    ) {
+      lastPulseAt.current = at;
+      impactHaptic(distance < 12 ? "medium" : "light");
     }
     wasAligned.current = aligned;
-  }, [aligned, vibration]);
-
-  const facing = normalizeAngle(heading);
-
-  return {
-    noradId: id ?? "25544",
+  }, [
     aligned,
-    guidance: guidanceFor(
-      sensorState,
-      aligned,
-      azimuthDifference,
-      elevationDifference,
-    ),
-    pointerAngle: azimuthDifference,
-    heading: `${Math.round(facing)}° ${cardinalDirection(facing)}`,
-    elevation: `${Math.round(elevation)}° up`,
-    sensorsLive: sensorState === "active",
+    hapticsEnabled,
+    reliable,
+    bearing,
+    heading,
+    elevation,
+    azimuthDifference,
+    elevationDifference,
+  ]);
+
+  const target: SkyTarget = {
+    azimuth: bearing
+      ? `${Math.round(bearing.azimuth)}° ${cardinalDirection(bearing.azimuth)}`
+      : "—",
+    elevation: bearing ? `${Math.round(bearing.elevation)}°` : "—",
+    visible: !bearing
+      ? "Unknown"
+      : bearing.elevation < 0
+        ? "Below horizon"
+        : bearing.sunlit
+          ? "Sunlit"
+          : "In shadow",
+  };
+  return {
+    noradId,
+    targetName,
+    aligned,
+    guidance,
+    target,
+    pointerAngle: reliable ? azimuthDifference : 0,
+    heading:
+      heading === null
+        ? "—"
+        : `${Math.round(heading)}° ${cardinalDirection(heading)}${headingReading.reference === "magnetic" ? " (magnetic)" : ""}`,
+    elevation: elevation === null ? "—" : `${Math.round(elevation)}° up`,
+    sensorsLive: reliable && elevation !== null,
     statusLabel:
-      sensorState === "active"
+      reliable && elevation !== null
         ? "Sensors live"
-        : sensorState === "checking"
+        : sensorState === "checking" ||
+            (sensorState === "active" && headingReading.reference === "true")
           ? "Calibrating"
           : "Numeric mode",
-    target: TARGET,
-    vibration,
-    setVibration,
+    dataState,
+    locationBlocked,
+    vibration: hapticsEnabled,
+    setVibration: setHapticsEnabled,
   };
 }

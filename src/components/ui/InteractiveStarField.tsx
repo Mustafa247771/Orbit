@@ -1,6 +1,7 @@
-/* eslint-disable react/no-unknown-property */
 import { quietPixelStorei } from "@/components/three/expoGl";
+import { useReduceMotion } from "@/core/preferences";
 import { Canvas, useFrame, useThree } from "@react-three/fiber/native";
+import { useIsFocused } from "expo-router";
 import { MutableRefObject, useMemo, useRef } from "react";
 import { Points, ShaderMaterial } from "three";
 
@@ -201,8 +202,15 @@ export function InteractiveStarField({
   pointer,
   starCount,
 }: InteractiveStarFieldProps) {
+  const focused = useIsFocused();
+  const reduceMotion = useReduceMotion();
+  // Screens kept mounted under the stack stop drawing. Reduce motion draws one
+  // still frame ("demand"): "never" would draw nothing and leave the sky black.
+  const frameloop = !focused ? "never" : reduceMotion ? "demand" : "always";
+
   return (
     <Canvas
+      frameloop={frameloop}
       camera={{ far: 20, fov: 45, near: 0.01, position: [0, 0, 5] }}
       gl={{ alpha: false, antialias: false }}
       onCreated={(state) => {

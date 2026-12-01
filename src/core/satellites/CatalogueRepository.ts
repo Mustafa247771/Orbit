@@ -1,5 +1,7 @@
+import { enqueueByKey } from "@/core/async/keyedQueue";
+import { RequestError } from "@/core/network/requestJson";
 import { readJson, writeJson } from "@/core/storage/jsonFile";
-import { celesTrakService, CelesTrakHttpError } from "./CelesTrakService";
+import * as celesTrak from "./CelesTrakService";
 import {
   buildCatalogue,
   failureMessage,
@@ -13,159 +15,216 @@ import {
   type Group,
   type Types,
 } from "./catalogueTypes";
+import { parseElements, type SatelliteElements } from "./SatelliteData";
 
+export type ElementsResult = {
+  elements: SatelliteElements;
+  fetchedAt: number;
+  stale: boolean;
+};
+type SavedElements = Omit<ElementsResult, "stale">;
 type SavedFile = {
   version: number;
   groups: Record<string, Group>;
   types: Types;
+  objects?: Record<string, SavedElements>;
 };
 
 const FILE_NAME = "celestrak-catalogue.json";
 const GROUP_TTL_MS = 2 * 60 * 60 * 1000;
 const TYPES_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_STALE_MS = 48 * 60 * 60 * 1000;
 const RETRY_DELAY_MS = 5 * 60_000;
+
+const groups: Record<string, Group> = {};
+const objects: Record<string, SavedElements> = {};
+let types: Types = { fetchedAt: 0, kinds: {} };
+let catalogue: Catalogue | null = null;
+let ready: Promise<void> | null = null;
+let pending: Promise<CatalogueSnapshot> | null = null;
+const objectRequests = new Map<number, Promise<ElementsResult>>();
+let error: string | null = null;
+let saveError: string | null = null;
+let dirty = false;
+let revision = 0;
+// HTTP failures pause automatic downloads until the user retries.
+let retryAt = 0;
 
 function fresh(fetchedAt: number | undefined, ttl: number) {
   const age = Date.now() - (fetchedAt ?? 0);
-
   return age >= 0 && age < ttl;
 }
 
-export class CatalogueRepository {
-  private groups: Record<string, Group> = {};
-  private types: Types = { fetchedAt: 0, kinds: {} };
-  private catalogue: Catalogue | null = null;
-  private ready: Promise<void> | null = null;
-  private pending: Promise<CatalogueSnapshot> | null = null;
-  private error: string | null = null;
-  private saveError: string | null = null;
-  private dirty = false;
-  // Earliest time an automatic refresh may run again; Infinity after an HTTP error.
-  private retryAt = 0;
+export async function readCached(): Promise<CatalogueSnapshot> {
+  ready ??= load();
+  await ready;
+  return snapshot();
+}
 
-  async readCached(): Promise<CatalogueSnapshot> {
-    this.ready ??= this.load();
-    await this.ready;
+export function needsRefresh() {
+  return dirty || (Date.now() >= retryAt && due().length > 0);
+}
 
-    return this.snapshot();
+export function refresh(retry = false): Promise<CatalogueSnapshot> {
+  pending ??= update(retry).finally(() => {
+    pending = null;
+  });
+  return pending;
+}
+
+function snapshot(): CatalogueSnapshot {
+  return {
+    catalogue,
+    error: [error, saveError].filter(Boolean).join(" ") || null,
+  };
+}
+
+function due() {
+  const keys: string[] = COLLECTIONS.filter(
+    (item) => !fresh(groups[item.key]?.fetchedAt, GROUP_TTL_MS),
+  ).map((item) => item.key);
+  if (!fresh(types.fetchedAt, TYPES_TTL_MS)) keys.push("types");
+  return keys;
+}
+
+async function load() {
+  try {
+    const saved = (await readJson(FILE_NAME)) as SavedFile | null;
+    if (saved) {
+      if (saved.version !== 1) throw new Error("Unknown catalogue version.");
+      for (const { key } of COLLECTIONS) {
+        const group = saved.groups[key];
+        if (group && Number.isFinite(group.fetchedAt))
+          groups[key] = {
+            fetchedAt: group.fetchedAt,
+            records: await parseRecords(group.records),
+          };
+      }
+      for (const [id, entry] of Object.entries(saved.objects ?? {})) {
+        const elements = parseElements(entry.elements);
+        if (
+          elements &&
+          Number(elements.NORAD_CAT_ID) === Number(id) &&
+          Number.isFinite(entry.fetchedAt)
+        )
+          objects[id] = { elements, fetchedAt: entry.fetchedAt };
+      }
+      types = {
+        fetchedAt: saved.types.fetchedAt,
+        kinds: { ...saved.types.kinds },
+      };
+    }
+  } catch {
+    error = "The saved catalogue could not be read.";
   }
+  catalogue = buildCatalogue(groups, types);
+}
 
-  needsRefresh() {
-    return this.dirty || (Date.now() >= this.retryAt && this.due().length > 0);
-  }
-
-  refresh(retry = false): Promise<CatalogueSnapshot> {
-    this.pending ??= this.update(retry).finally(() => {
-      this.pending = null;
-    });
-
-    return this.pending;
-  }
-
-  private snapshot(): CatalogueSnapshot {
-    return {
-      catalogue: this.catalogue,
-      error: [this.error, this.saveError].filter(Boolean).join(" ") || null,
-    };
-  }
-
-  private due() {
-    const due: string[] = COLLECTIONS.filter(
-      (item) => !fresh(this.groups[item.key]?.fetchedAt, GROUP_TTL_MS),
-    ).map((item) => item.key);
-
-    if (!fresh(this.types.fetchedAt, TYPES_TTL_MS)) due.push("types");
-
-    return due;
-  }
-
-  // Only this repository writes the file, so apart from its version it is trusted.
-  private async load() {
+function persist() {
+  return enqueueByKey(FILE_NAME, async () => {
+    const savingRevision = revision;
     try {
-      const saved = (await readJson(FILE_NAME)) as SavedFile | null;
-
-      if (saved) {
-        if (saved.version !== 1) throw new Error("Unknown catalogue version.");
-
-        for (const { key } of COLLECTIONS) {
-          const group = saved.groups[key];
-
-          if (group)
-            this.groups[key] = {
-              fetchedAt: group.fetchedAt,
-              records: await parseRecords(group.records),
-            };
-        }
-
-        this.types = {
-          fetchedAt: saved.types.fetchedAt,
-          kinds: { ...saved.types.kinds },
-        };
-      }
+      await writeJson(FILE_NAME, { version: 1, groups, types, objects });
+      dirty = revision !== savingRevision;
+      saveError = null;
     } catch {
-      this.error = "The saved catalogue could not be read.";
+      saveError =
+        "The catalogue could not be saved. Check your device storage.";
     }
+  });
+}
 
-    this.catalogue = buildCatalogue(this.groups, this.types);
-  }
-
-  private async fetchOne(key: string) {
-    if (key === "types") {
-      const kinds = parseKinds(await celesTrakService.getObjectTypes());
-
-      this.types = { fetchedAt: Date.now(), kinds };
-    } else {
-      const records = await parseRecords(await celesTrakService.getGroup(key));
-
-      this.groups[key] = { fetchedAt: Date.now(), records };
-    }
-  }
-
-  private async update(retry: boolean): Promise<CatalogueSnapshot> {
-    await this.readCached();
-
-    if (retry || Date.now() >= this.retryAt) {
-      this.error = null;
-      this.retryAt = 0;
-
-      for (const key of this.due()) {
-        try {
-          await this.fetchOne(key);
-          this.dirty = true;
-        } catch (error) {
-          const label =
-            COLLECTIONS.find((item) => item.key === key)?.label ??
-            "object classifications";
-
-          this.retryAt =
-            error instanceof CelesTrakHttpError
-              ? Infinity
-              : Date.now() + RETRY_DELAY_MS;
-          this.error = failureMessage(label, error);
-          break;
-        }
-      }
-    }
-
-    if (this.dirty) {
-      this.catalogue = buildCatalogue(this.groups, this.types);
-
-      try {
-        await writeJson(FILE_NAME, {
-          version: 1,
-          groups: this.groups,
-          types: this.types,
-        });
-        this.dirty = false;
-        this.saveError = null;
-      } catch {
-        this.saveError =
-          "The catalogue could not be saved. Check your device storage.";
-      }
-    }
-
-    return this.snapshot();
+async function fetchOne(key: string) {
+  if (key === "types") {
+    types = {
+      fetchedAt: Date.now(),
+      kinds: parseKinds(await celesTrak.getObjectTypes()),
+    };
+  } else {
+    const records = await parseRecords(await celesTrak.getGroup(key));
+    groups[key] = { fetchedAt: Date.now(), records };
   }
 }
 
-export const catalogueRepository = new CatalogueRepository();
+async function update(retry: boolean): Promise<CatalogueSnapshot> {
+  await readCached();
+  if (retry || Date.now() >= retryAt) {
+    error = null;
+    retryAt = 0;
+    for (const key of due()) {
+      try {
+        await fetchOne(key);
+        dirty = true;
+        revision++;
+      } catch (failure) {
+        const label =
+          COLLECTIONS.find((item) => item.key === key)?.label ??
+          "object classifications";
+        retryAt =
+          failure instanceof RequestError && failure.kind === "http"
+            ? Infinity
+            : Date.now() + RETRY_DELAY_MS;
+        error = failureMessage(label, failure);
+        break;
+      }
+    }
+  }
+  catalogue = buildCatalogue(groups, types);
+  if (dirty) {
+    await persist();
+  }
+  return snapshot();
+}
+
+function cachedElements(id: number): SavedElements | null {
+  let best = objects[id] ?? null;
+  for (const group of Object.values(groups)) {
+    const elements = group.records.find(
+      (record) => Number(record.NORAD_CAT_ID) === id,
+    );
+    if (
+      elements &&
+      (!best ||
+        elements.EPOCH > best.elements.EPOCH ||
+        (elements.EPOCH === best.elements.EPOCH &&
+          group.fetchedAt > best.fetchedAt))
+    )
+      best = { elements, fetchedAt: group.fetchedAt };
+  }
+  return best;
+}
+
+async function loadElements(id: number): Promise<ElementsResult> {
+  await readCached();
+  const cached = cachedElements(id);
+  if (cached && fresh(cached.fetchedAt, GROUP_TTL_MS))
+    return { ...cached, stale: false };
+  try {
+    const records = await parseRecords(await celesTrak.getObject(id));
+    const elements = records.find(
+      (record) => Number(record.NORAD_CAT_ID) === id,
+    );
+    if (!elements)
+      throw new Error(`No usable orbital data was returned for NORAD ${id}.`);
+    const result = { elements, fetchedAt: Date.now() };
+    objects[id] = result;
+    dirty = true;
+    revision++;
+    await persist();
+    return { ...result, stale: false };
+  } catch (failure) {
+    if (cached && fresh(cached.fetchedAt, MAX_STALE_MS))
+      return { ...cached, stale: true };
+    throw new Error(failureMessage(`NORAD ${id}`, failure));
+  }
+}
+
+export function getElements(id: number): Promise<ElementsResult> {
+  if (!Number.isSafeInteger(id) || id < 1)
+    return Promise.reject(new Error("Invalid NORAD ID."));
+  const existing = objectRequests.get(id);
+  if (existing) return existing;
+  const request = loadElements(id).finally(() => objectRequests.delete(id));
+  objectRequests.set(id, request);
+  return request;
+}

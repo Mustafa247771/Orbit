@@ -1,3 +1,4 @@
+import { isSunlit } from "@/core/orbit/sun";
 import { useGLTF } from "@react-three/drei/native";
 import { useFrame } from "@react-three/fiber/native";
 import { useMemo, useRef } from "react";
@@ -41,30 +42,27 @@ export function FocusedSatellite({
     const light = sun.current;
     if (!object || !light) return;
 
-    const position = orbitCatalogue.scenePosition(id, getDate());
-    object.visible = position !== null;
-    if (!position) return;
+    const state = orbitCatalogue.sceneState(id, getDate());
+    object.visible = state !== null;
+    if (!state) return;
+    const { position, velocity } = state;
 
     object.position.set(position.x, position.y, position.z);
 
     object.up.set(position.x, position.y, position.z).normalize();
-    const velocity = orbitCatalogue.sceneVelocity(id, getDate());
-    if (velocity) {
-      ahead
-        .set(velocity.x, velocity.y, velocity.z)
-        .normalize()
-        .add(object.position);
-      object.lookAt(ahead);
-    }
+    ahead
+      .set(velocity.x, velocity.y, velocity.z)
+      .normalize()
+      .add(object.position);
+    object.lookAt(ahead);
 
     const s = getSunDirection();
     light.position.set(s.x, s.y, s.z).multiplyScalar(10);
 
-    const along = position.x * s.x + position.y * s.y + position.z * s.z;
-    const fromSunLine =
-      position.x ** 2 + position.y ** 2 + position.z ** 2 - along ** 2;
-    light.intensity =
-      along < 0 && fromSunLine < 1 ? SHADOW_INTENSITY : SUN_INTENSITY;
+    // Scene positions are in Earth radii, with the same axes as the light.
+    light.intensity = isSunlit(position, s, 1)
+      ? SUN_INTENSITY
+      : SHADOW_INTENSITY;
   });
 
   return (

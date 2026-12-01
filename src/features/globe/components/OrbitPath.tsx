@@ -1,3 +1,4 @@
+import colors from "@/theme/colors";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
@@ -11,7 +12,7 @@ type OrbitPathProps = {
 
 export function OrbitPath({
   points,
-  color = "#7CFFB2",
+  color = colors.accent,
   opacity = 0.25,
 }: OrbitPathProps) {
   const line = useMemo(() => {

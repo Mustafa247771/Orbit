@@ -1,6 +1,6 @@
 import { useTexture } from "@react-three/drei/native";
 import { useFrame } from "@react-three/fiber/native";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { createEarthMaterial } from "./earthMaterial";
 
 import type * as THREE from "three";
@@ -15,9 +15,11 @@ const MAPS = {
 type EarthProps = {
   getSunDirection: () => Vec3;
   getEarthRotation: () => number;
+  /** Things pinned to the surface; they turn with the Earth. */
+  children?: ReactNode;
 };
 
-export function Earth({ getSunDirection, getEarthRotation }: EarthProps) {
+export function Earth({ getSunDirection, getEarthRotation, children }: EarthProps) {
   const { day, night, clouds } = useTexture(MAPS);
 
   const earth = useMemo(
@@ -41,6 +43,7 @@ export function Earth({ getSunDirection, getEarthRotation }: EarthProps) {
       <mesh material={earth.material}>
         <sphereGeometry args={[1, 64, 64]} />
       </mesh>
+      {children}
     </group>
   );
 }

@@ -1,16 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  emailLocalPart,
   handleOf,
   initialsOf,
   nameOf,
 } from "../src/features/profile/model/profileNames.ts";
-
-test("emailLocalPart returns the text before the @ and empty for null", () => {
-  assert.equal(emailLocalPart("jane.doe@example.com"), "jane.doe");
-  assert.equal(emailLocalPart(null), "");
-});
 
 test("nameOf prefers the trimmed display name", () => {
   assert.equal(nameOf({ displayName: "  Jane Doe ", email: "j@x.com" }), "Jane Doe");

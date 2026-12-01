@@ -1,12 +1,7 @@
 import { selectionHaptic } from "@/core/preferences";
 import { Pressable, Text, View } from "react-native";
 
-const TONES = {
-  accent: "border-accent/50 bg-accent/15",
-  cyan: "border-cyan/50 bg-cyan/15",
-  gold: "border-gold/50 bg-gold/15",
-  violet: "border-violet/50 bg-violet/15",
-};
+import { softBoxTone, type Tone } from "./tones";
 
 type Option<T extends string> = {
   value: T;
@@ -18,7 +13,7 @@ type SegmentedControlProps<T extends string> = {
   options: readonly Option<T>[];
   value: T;
   onChange: (value: T) => void;
-  tone?: keyof typeof TONES;
+  tone?: Extract<Tone, "accent" | "cyan" | "gold" | "violet">;
 };
 
 export function SegmentedControl<T extends string>({
@@ -48,7 +43,7 @@ export function SegmentedControl<T extends string>({
             onPress={() => choose(option.value)}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
-            className={`h-10 flex-1 items-center justify-center rounded-full border ${selected ? TONES[tone] : "border-transparent"}`}
+            className={`h-10 flex-1 items-center justify-center rounded-full border ${selected ? softBoxTone[tone] : "border-transparent"}`}
           >
             <Text
               className={`text-sm ${selected ? "font-semibold text-ink" : "text-muted"}`}

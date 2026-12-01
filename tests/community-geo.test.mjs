@@ -29,7 +29,7 @@ function destination(lat, lon, bearingDeg, km) {
     );
   return {
     latitude: (phi2 * 180) / Math.PI,
-    longitude: ((((lambda2 * 180) / Math.PI + 180) % 360) + 360) % 360 - 180,
+    longitude: (((((lambda2 * 180) / Math.PI + 180) % 360) + 360) % 360) - 180,
   };
 }
 
@@ -41,15 +41,20 @@ test("neighbourCells: returns unique cells including the centre", () => {
 });
 
 test("neighbourCells: ring size follows NEARBY_RADIUS_KM", () => {
-  const rows = Math.ceil(NEARBY_RADIUS_KM / 111);
+  const span = ((NEARBY_RADIUS_KM / 6371) * 180) / Math.PI;
   const cells = neighbourCells(0.5, 10.5);
   const latitudes = new Set(cells.map((cell) => Number(cell.split(":")[0])));
-  assert.equal(latitudes.size, 2 * rows + 1);
+  assert.equal(
+    latitudes.size,
+    Math.floor(0.5 + span) - Math.floor(0.5 - span) + 1,
+  );
 });
 
 test("neighbourCells: covers points ~140 km away in every direction", () => {
   assert.ok(140 < NEARBY_RADIUS_KM);
-  for (const lat of [0.3, 30.7, 45.2, 60.4, -60.4]) {
+  for (const lat of [
+    0.3, 30.7, 45.2, 60.4, -60.4, 85, -85, 88.5, -88.5, 89.5, -89.5,
+  ]) {
     for (const lon of [10.2, 179.8, -179.9]) {
       const cells = new Set(neighbourCells(lat, lon));
       for (let bearing = 0; bearing < 360; bearing += 15) {
@@ -66,7 +71,7 @@ test("neighbourCells: covers points ~140 km away in every direction", () => {
 test("neighbourCells: longitude wraps around at the antimeridian", () => {
   const east = neighbourCells(10.5, 179.5);
   assert.ok(east.includes("10:-180"));
-  assert.ok(east.includes("10:-179"));
+  assert.ok(east.includes("10:178"));
   const west = neighbourCells(10.5, -179.5);
   assert.ok(west.includes("10:179"));
   assert.equal(new Set(east).size, east.length);
@@ -79,7 +84,8 @@ test("neighbourCells: latitude is clamped at the poles without duplicates", () =
   const south = neighbourCells(-90, 10.5);
   assert.equal(new Set(south).size, south.length);
   assert.ok(south.every((cell) => Number(cell.split(":")[0]) >= -90));
-  assert.ok(south.length < 5 * 25);
+  assert.equal(new Set(south.map((cell) => cell.split(":")[1])).size, 360);
+  assert.ok(neighbourCells(89.5, 0).includes(cellOf(89.5, 90)));
 });
 
 test("distanceKm: same point is zero", () => {

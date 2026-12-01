@@ -38,3 +38,10 @@ export class ApodError extends Error {
 export function isApodError(value: unknown): value is ApodError {
   return value instanceof ApodError;
 }
+
+export const APOD_KINDS: ApodKind[] = ["image", "video", "other"];
+
+/** A saved string, or null when it is missing or empty. */
+export function nonEmptyString(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}

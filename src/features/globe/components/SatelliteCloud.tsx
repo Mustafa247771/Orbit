@@ -1,4 +1,3 @@
-/* eslint-disable react/no-unknown-property */
 import { useTexture } from "@react-three/drei/native";
 import { useFrame, type ThreeEvent } from "@react-three/fiber/native";
 import { useEffect, useMemo } from "react";

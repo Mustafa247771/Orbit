@@ -2,12 +2,8 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 
 import { communityErrorMessage } from "../model/communityErrors";
-import { communityRepository } from "../model/communityRepository";
 import type { AuthorSnapshot, Observer } from "../model/communityTypes";
-import { useResetOnUid } from "./useResetOnUid";
-
-// Focus updates are intermittent on mobile; allow 15 minutes before showing offline.
-export const ONLINE_WINDOW_MS = 15 * 60_000;
+import { recentObservers, touchPresence } from "../model/FirestoreCommunityRepository";
 
 export function usePresence(author: AuthorSnapshot | null) {
   const [observers, setObservers] = useState<Observer[]>([]);
@@ -15,53 +11,33 @@ export function usePresence(author: AuthorSnapshot | null) {
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const generationRef = useResetOnUid(author?.uid, () => {
-    setObservers([]);
-    setActiveToday(0);
-    setError(null);
-    setLoading(true);
-  });
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      const token = generationRef.current;
-      const active = () => !cancelled && token === generationRef.current;
       setNow(Date.now());
       setError(null);
       setLoading(true);
       const timer = setInterval(() => setNow(Date.now()), 30_000);
       void (async () => {
-        if (!author) {
-          setLoading(false);
-          return;
-        }
         try {
-          await communityRepository.touchPresence({
-            ...author,
-            lastActiveAt: Date.now(),
-          });
+          if (author)
+            await touchPresence({ ...author, lastActiveAt: Date.now() });
+          const activity = author ? await recentObservers(4) : null;
+          if (cancelled) return;
+          setObservers(activity?.observers ?? []);
+          setActiveToday(activity?.activeToday ?? 0);
         } catch (failure) {
-          if (active()) setError(communityErrorMessage(failure));
-        }
-        if (!active()) return;
-        try {
-          const activity = await communityRepository.recentObservers(4);
-          if (active()) {
-            setObservers(activity.observers);
-            setActiveToday(activity.activeToday);
-          }
-        } catch (failure) {
-          if (active()) setError(communityErrorMessage(failure));
+          if (!cancelled) setError(communityErrorMessage(failure));
         } finally {
-          if (active()) setLoading(false);
+          if (!cancelled) setLoading(false);
         }
       })();
       return () => {
         cancelled = true;
         clearInterval(timer);
       };
-    }, [author, generationRef]),
+    }, [author]),
   );
 
   return {

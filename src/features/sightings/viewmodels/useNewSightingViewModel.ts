@@ -1,153 +1,108 @@
-import * as ImagePicker from "expo-image-picker";
-import * as Location from "expo-location";
-import { useCallback, useMemo, useState } from "react";
-import { Alert } from "react-native";
+import { useState } from "react";
 
-import { sightingRepository } from "@/features/sightings/model/LocalSightingRepository";
-import type {
-  SightingLocation,
-  SightingVisibility,
-} from "@/features/sightings/model/Sighting";
+import { isPermissionBlocked } from "@/core/errors/permissionBlocked";
+import { useBlockableError } from "@/core/errors/useBlockableError";
+import { getCurrentCoordinates, placeLabel } from "@/core/location/location";
+import { pickPhoto } from "@/core/media/pickPhoto";
+import { formatDateTime } from "@/core/time/format";
+import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
+import { captionProblem } from "../model/captionValidation";
+import { saveSighting } from "../model/LocalSightingRepository";
+import {
+  SIGHTING_OBJECTS,
+  type SightingLocation,
+  type SightingVisibility,
+} from "../model/Sighting";
 
-const OBJECT = { id: "25544", name: "International Space Station" };
-
-function readableError(error: unknown) {
-  return error instanceof Error
-    ? error.message
+const message = (failure: unknown) =>
+  failure instanceof Error
+    ? failure.message
     : "Something went wrong. Please try again.";
+
+async function readCurrentLocation(): Promise<SightingLocation> {
+  const coordinates = await getCurrentCoordinates();
+  return {
+    latitude: coordinates.latitude,
+    longitude: coordinates.longitude,
+    cityLabel: await placeLabel(coordinates),
+  };
 }
 
 export function useNewSightingViewModel() {
+  const uid = useAuthSession().user?.uid ?? null;
   const [caption, setCaption] = useState("");
+  const [object, setObject] = useState<(typeof SIGHTING_OBJECTS)[number]>(
+    SIGHTING_OBJECTS[0],
+  );
   const [visibility, setVisibility] = useState<SightingVisibility>("private");
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [location, setLocation] = useState<SightingLocation | null>(null);
-  const [observedAt, setObservedAt] = useState(() => new Date());
+  const [observedAt, setObservedAt] = useState(() => Date.now());
   const [busyAction, setBusyAction] = useState<
     "camera" | "library" | "location" | "save" | null
   >(null);
-  const [error, setError] = useState<string | null>(null);
+  const { message: error, blocked: errorBlocked, show: setError } = useBlockableError();
 
-  const observedLabel = useMemo(
-    () =>
-      observedAt.toLocaleString([], {
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        month: "short",
-      }),
-    [observedAt],
-  );
+  const captionError = captionProblem(caption);
 
-  const acceptPickerResult = useCallback(
-    (result: ImagePicker.ImagePickerResult) => {
-      if (!result.canceled && result.assets[0]) {
-        setPhotoUri(result.assets[0].uri);
-        setObservedAt(new Date());
-        setError(null);
-      }
-    },
-    [],
-  );
-
-  const takePhoto = useCallback(async () => {
-    setBusyAction("camera");
-    try {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted)
-        throw new Error("Camera permission is required to capture a sighting.");
-      acceptPickerResult(
-        await ImagePicker.launchCameraAsync({
-          allowsEditing: true,
-          aspect: [4, 3],
-          exif: false,
-          mediaTypes: ["images"],
-          quality: 0.85,
-        }),
-      );
-    } catch (caught) {
-      setError(readableError(caught));
-    } finally {
-      setBusyAction(null);
-    }
-  }, [acceptPickerResult]);
-
-  const choosePhoto = useCallback(async () => {
-    setBusyAction("library");
-    try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted)
-        throw new Error(
-          "Photo-library permission is required to choose a sighting.",
-        );
-      acceptPickerResult(
-        await ImagePicker.launchImageLibraryAsync({
-          allowsEditing: true,
-          aspect: [4, 3],
-          exif: false,
-          mediaTypes: ["images"],
-          quality: 0.85,
-        }),
-      );
-    } catch (caught) {
-      setError(readableError(caught));
-    } finally {
-      setBusyAction(null);
-    }
-  }, [acceptPickerResult]);
-
-  const useCurrentLocation = useCallback(async () => {
+  async function useCurrentLocation() {
+    if (busyAction) return;
     setBusyAction("location");
+    setError(null);
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted)
-        throw new Error(
-          "Location permission is required to attach your observing location.",
-        );
-      const result = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const addresses = await Location.reverseGeocodeAsync(result.coords);
-      const address = addresses[0];
-      const cityLabel =
-        [
-          address?.city ?? address?.district ?? address?.region,
-          address?.country,
-        ]
-          .filter(Boolean)
-          .join(", ") || "Current location";
-      setLocation({
-        cityLabel,
-        latitude: result.coords.latitude,
-        longitude: result.coords.longitude,
-      });
-      setError(null);
-    } catch (caught) {
-      setError(readableError(caught));
+      setLocation(await readCurrentLocation());
+    } catch (failure) {
+      setError(message(failure), isPermissionBlocked(failure));
     } finally {
       setBusyAction(null);
     }
-  }, []);
+  }
 
-  const save = useCallback(async () => {
-    if (!photoUri) {
-      setError("Add a photo before saving this sighting.");
+  async function choose(source: "camera" | "library") {
+    if (busyAction) return;
+    setBusyAction(source);
+    setError(null);
+    try {
+      const photo = await pickPhoto(source, {
+        allowsEditing: true,
+        aspect: [4, 3],
+        exif: false,
+        quality: 0.85,
+      });
+      if (!photo) return;
+      setPhotoUri(photo.uri);
+      setObservedAt(Date.now());
+      setLocation(null);
+      setBusyAction("location");
+      setLocation(await readCurrentLocation());
+    } catch (failure) {
+      setError(message(failure), isPermissionBlocked(failure));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function save() {
+    if (busyAction || captionError) return null;
+    if (!uid || !photoUri || !location) {
+      setError(
+        !uid
+          ? "Sign in before saving a sighting."
+          : !photoUri
+            ? "Add a photo before saving this sighting."
+            : "Attach your current location before saving this sighting.",
+      );
       return null;
     }
-    if (!location) {
-      setError("Attach your current location before saving this sighting.");
-      return null;
-    }
-
     setBusyAction("save");
     try {
-      const saved = await sightingRepository.save({
+      const saved = await saveSighting({
+        ownerUid: uid,
         caption: caption.trim(),
         location,
-        objectId: OBJECT.id,
-        objectName: OBJECT.name,
-        observedAt: observedAt.toISOString(),
+        objectId: object.value,
+        objectName: object.name,
+        observedAt: new Date(observedAt).toISOString(),
         sourcePhotoUri: photoUri,
         visibility,
       });
@@ -155,22 +110,17 @@ export function useNewSightingViewModel() {
       setPhotoUri(null);
       setLocation(null);
       setVisibility("private");
-      setObservedAt(new Date());
+      setObject(SIGHTING_OBJECTS[0]);
+      setObservedAt(Date.now());
       setError(null);
-      Alert.alert(
-        "Sighting saved",
-        saved.syncStatus === "pending-upload"
-          ? "Saved safely on this device and queued for community upload."
-          : "Saved safely in your private observation journal.",
-      );
       return saved;
-    } catch (caught) {
-      setError(readableError(caught));
+    } catch (failure) {
+      setError(message(failure));
       return null;
     } finally {
       setBusyAction(null);
     }
-  }, [caption, location, observedAt, photoUri, visibility]);
+  }
 
   return {
     busy: busyAction !== null,
@@ -179,17 +129,26 @@ export function useNewSightingViewModel() {
     locating: busyAction === "location",
     saving: busyAction === "save",
     caption,
-    choosePhoto,
+    captionError,
     error,
+    errorBlocked,
     location,
-    object: OBJECT,
-    observedLabel,
+    object,
     photoUri,
+    visibility,
+    observedLabel: formatDateTime(observedAt),
+    choosePhoto: () => choose("library"),
+    takePhoto: () => choose("camera"),
+    setObject: (value: string) => {
+      if (!busyAction)
+        setObject(
+          SIGHTING_OBJECTS.find((choice) => choice.value === value) ??
+            SIGHTING_OBJECTS[0],
+        );
+    },
     save,
     setCaption,
     setVisibility,
-    takePhoto,
     useCurrentLocation,
-    visibility,
   };
 }

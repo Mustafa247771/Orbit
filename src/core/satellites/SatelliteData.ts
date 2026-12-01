@@ -1,5 +1,8 @@
 import { json2satrec, type OMMJsonObject } from "satellite.js";
 
+import { stateEci } from "@/core/orbit/propagate";
+import { isRecord } from "@/core/validation/guards";
+
 export type SatelliteElements = OMMJsonObject;
 
 const NUMBER_FIELDS = [
@@ -15,10 +18,6 @@ const NUMBER_FIELDS = [
   "MEAN_MOTION_DDOT",
   "ELEMENT_SET_NO",
 ] as const;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function parseElements(value: unknown): SatelliteElements | null {
   if (!isRecord(value)) return null;
@@ -49,6 +48,15 @@ export function parseElements(value: unknown): SatelliteElements | null {
   if (!Number.isSafeInteger(numbers.NORAD_CAT_ID) || numbers.NORAD_CAT_ID <= 0)
     return null;
 
+  if (
+    numbers.MEAN_MOTION <= 0 ||
+    numbers.ECCENTRICITY < 0 ||
+    numbers.ECCENTRICITY >= 1 ||
+    numbers.INCLINATION < 0 ||
+    numbers.INCLINATION > 180
+  )
+    return null;
+
   const elements: SatelliteElements = {
     ...numbers,
     OBJECT_NAME: name.trim(),
@@ -57,7 +65,8 @@ export function parseElements(value: unknown): SatelliteElements | null {
   };
 
   try {
-    return json2satrec(elements).error === 0 ? elements : null;
+    const satrec = json2satrec(elements);
+    return satrec.error === 0 && stateEci(satrec, epoch) ? elements : null;
   } catch {
     return null;
   }

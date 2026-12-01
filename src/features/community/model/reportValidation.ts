@@ -1,4 +1,5 @@
-import { REPORT_REASONS } from "./communityTypes.ts";
+import { lengthProblem } from "@/core/validation/length";
+import { REPORT_REASONS } from "./communityTypes";
 
 export const REPORT_NOTE_MAX = 200;
 
@@ -13,8 +14,9 @@ export function validateReport(input: {
   if (!REPORT_REASONS.some((item) => item.value === input.reason)) {
     errors.reason = "Choose a reason for your report.";
   }
-  if (input.note.trim().length > REPORT_NOTE_MAX) {
-    errors.note = `Keep your note to ${REPORT_NOTE_MAX} characters.`;
-  }
+  const note = input.note.trim()
+    ? lengthProblem(input.note, { min: 0, max: REPORT_NOTE_MAX, subject: "A note" })
+    : null;
+  if (note) errors.note = note;
   return errors;
 }

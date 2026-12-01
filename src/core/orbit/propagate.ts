@@ -39,6 +39,7 @@ export function stateEci(satrec: SatRec, date: Date): StateEci | null {
     return null;
   }
   const { position: p, velocity: v } = result;
+  if (![p.x, p.y, p.z, v.x, v.y, v.z].every(Number.isFinite)) return null;
   return {
     position: { x: p.x, y: p.y, z: p.z },
     velocity: { x: v.x, y: v.y, z: v.z },

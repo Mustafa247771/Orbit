@@ -23,6 +23,7 @@ export function useApodViewModel() {
       retry: () => {
         day.retry();
         week.reload(true);
+        favorites.retry();
       },
     },
     refresh: {
@@ -30,6 +31,7 @@ export function useApodViewModel() {
       onRefresh: () => {
         day.refresh();
         week.reload(true);
+        favorites.retry();
       },
     },
     notices: {

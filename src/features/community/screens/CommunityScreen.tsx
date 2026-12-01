@@ -1,13 +1,15 @@
-import { RefreshControl, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FlatList, RefreshControl, View } from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
+import colors from "@/theme/colors";
 import { Button } from "@/components/ui/Button";
-import { Footnote } from "@/components/ui/Footnote";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StarryScreen } from "@/components/ui/StarryScreen";
-import colors from "@/theme/colors";
 import { CommentsSheet } from "../components/CommentsSheet";
 import { CommunityEmblem } from "../components/CommunityEmblem";
 import { ComposeSheet } from "../components/ComposeSheet";
@@ -18,9 +20,17 @@ import { PostCard } from "../components/PostCard";
 import { ReportSheet } from "../components/ReportSheet";
 import { SightingPrompt } from "../components/SightingPrompt";
 import { SCOPES } from "../model/communityViews";
+import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { useCommunityViewModel } from "../viewmodels/useCommunityViewModel";
 
+// Remounting per account resets every sheet, draft and request with the old one.
 export default function CommunityScreen() {
+  const uid = useAuthSession().user?.uid ?? null;
+  return <Community key={uid ?? "guest"} />;
+}
+
+function Community() {
+  const insets = useSafeAreaInsets();
   const {
     identity,
     feed,
@@ -31,105 +41,130 @@ export default function CommunityScreen() {
     report,
     search,
     navigation,
-    localMode,
   } = useCommunityViewModel();
 
   return (
     <>
       <StarryScreen
-        refreshControl={
-          <RefreshControl
-            refreshing={feed.refreshing}
-            onRefresh={feed.refresh}
-            tintColor={colors.violet}
-            colors={[colors.violet]}
-          />
-        }
+        scroll={false}
         overlay={
           <SafeAreaView
             edges={["bottom"]}
             pointerEvents="box-none"
             className="absolute bottom-0 right-5 pb-6"
           >
-            <Button label="Log sighting" icon="camera" size="lg" onPress={navigation.logSighting} />
+            <Button
+              label="Log sighting"
+              icon="camera"
+              size="lg"
+              onPress={navigation.logSighting}
+            />
           </SafeAreaView>
         }
       >
-        <ScreenHeader
-          tone="violet"
-          eyebrow="The shared sky"
-          title="Community."
-          subtitle={presence.subtitle}
-          trailing={<CommunityEmblem />}
-          action={{
-            icon: "search",
-            label: "Search observers",
-            onPress: search.open,
+        <FlatList
+          data={feed.posts}
+          keyExtractor={(post) => post.id}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom + 120,
           }}
-        />
-        <ObserverConstellation
-          observers={presence.observers}
-          moreObservers={presence.moreObservers}
-        />
-        <FormMessage className="mx-5 mt-2">{presence.error}</FormMessage>
-        <View className="mx-5 mt-5">
-          <SegmentedControl
-            label="Feed"
-            options={SCOPES}
-            value={feed.scope}
-            onChange={feed.setScope}
-            tone="violet"
-          />
-        </View>
-        <SightingPrompt initials={identity.initials} onPress={compose.open} />
-        <FormMessage className="mx-5 mt-3" tone="accent">
-          {compose.notice}
-        </FormMessage>
-        <FormMessage className="mx-5 mt-3" tone="gold">
-          {autoPublish.notice}
-        </FormMessage>
-        <FormMessage className="mx-5 mt-3" tone="accent">
-          {report.notice}
-        </FormMessage>
-        <FormMessage className="mx-5 mt-3">{feed.followingError}</FormMessage>
-        <FeedStatus
-          loading={feed.loading}
-          empty={!feed.posts.length}
-          offline={feed.offline}
-          error={feed.error}
-          emptyMessage={feed.emptyMessage}
-          onRetry={feed.refresh}
-        />
-        <View className="mx-5 mt-6 gap-4">
-          {feed.posts.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              onToggleStar={() => feed.toggleStar(post.id)}
-              onToggleSeen={() => feed.toggleSeen(post.id)}
-              onOpenComments={() => comments.open(post.id)}
-              onShare={() => {
-                void feed.share(post);
-              }}
-              onReport={() => report.open(post.id)}
-              onDelete={() => feed.deletePost(post.id)}
-              onFollow={() => {
-                void feed.followAuthor(post.author.uid);
-              }}
+          refreshControl={
+            <RefreshControl
+              refreshing={feed.refreshing}
+              onRefresh={feed.refresh}
+              tintColor={colors.accent}
+              colors={[colors.accent]}
             />
-          ))}
-          {feed.hasMore ? (
-            <Button
-              label="Load more"
-              variant="outline"
-              tone="cyan"
-              loading={feed.loadingMore}
-              disabled={feed.loading || feed.refreshing}
-              onPress={feed.loadMore}
-            />
-          ) : null}
-        </View>
-        {localMode ? <Footnote>Local demo mode — posts stay on this phone</Footnote> : null}
+          }
+          ListHeaderComponent={
+            <View className="pb-6">
+              <ScreenHeader
+                tone="violet"
+                eyebrow="The shared sky"
+                title="Community."
+                subtitle={presence.subtitle}
+                trailing={<CommunityEmblem />}
+                action={{
+                  icon: "search",
+                  label: "Search observers",
+                  onPress: search.open,
+                }}
+              />
+              <ObserverConstellation
+                observers={presence.observers}
+                moreObservers={presence.moreObservers}
+              />
+              <FormMessage className="mx-5 mt-2">{presence.error}</FormMessage>
+              <View className="mx-5 mt-5">
+                <SegmentedControl
+                  label="Feed"
+                  options={SCOPES}
+                  value={feed.scope}
+                  onChange={feed.setScope}
+                  tone="violet"
+                />
+              </View>
+              <SightingPrompt
+                initials={identity.initials}
+                onPress={compose.open}
+              />
+              <FormMessage className="mx-5 mt-3" tone="accent">
+                {compose.notice}
+              </FormMessage>
+              <FormMessage className="mx-5 mt-3" tone="gold">
+                {autoPublish.notice}
+              </FormMessage>
+              <FormMessage className="mx-5 mt-3" tone="accent">
+                {report.notice}
+              </FormMessage>
+              <FormMessage className="mx-5 mt-3">
+                {feed.followingError}
+              </FormMessage>
+              <FeedStatus
+                loading={feed.loading}
+                empty={!feed.posts.length}
+                offline={feed.offline}
+                error={feed.error}
+                emptyMessage={feed.emptyMessage}
+                onRetry={feed.refresh}
+              />
+            </View>
+          }
+          renderItem={({ item: post }) => (
+            <View className="mx-5 mb-4">
+              <PostCard
+                post={feed.viewPost(post)}
+                onToggleStar={() => feed.toggleStar(post.id)}
+                onToggleSeen={() => feed.toggleSeen(post.id)}
+                onOpenComments={() => comments.open(post.id)}
+                onShare={() => {
+                  void feed.share(post);
+                }}
+                onReport={() => report.open(post.id)}
+                onDelete={() => feed.deletePost(post.id)}
+                onFollow={() => {
+                  void feed.followAuthor(post.author.uid);
+                }}
+              />
+            </View>
+          )}
+          ListFooterComponent={
+            <View className="mx-5">
+              {feed.hasMore ? (
+                <Button
+                  label="Load more"
+                  variant="outline"
+                  tone="cyan"
+                  loading={feed.loadingMore}
+                  disabled={feed.loading || feed.refreshing}
+                  onPress={feed.loadMore}
+                />
+              ) : null}
+            </View>
+          }
+        />
       </StarryScreen>
 
       <ComposeSheet
@@ -142,6 +177,7 @@ export default function CommunityScreen() {
         picking={compose.picking}
         errors={compose.errors}
         error={compose.error}
+        errorBlocked={compose.errorBlocked}
         onClose={compose.close}
         onCaption={compose.setCaption}
         onObjectName={compose.setObjectName}

@@ -1,4 +1,4 @@
-export type PassQuality = "Good" | "Fair";
+export type PassQuality = "Good" | "Fair" | "Unknown";
 
 /** One predicted pass over the observer's location. */
 export type Pass = {
@@ -13,11 +13,9 @@ export type Pass = {
 
 /** The next pass, shown big with a countdown. */
 export type NextPass = {
-  conditions: string;
+  quality: PassQuality;
   time: string;
-  period: string;
   when: string;
-  startsInSeconds: number;
   visible: string;
   maxElevation: string;
   clouds: string;

@@ -20,3 +20,6 @@ export type ObserverView = Observer & {
   own: boolean;
   following: boolean;
 };
+
+// Focus updates are intermittent on mobile; allow 15 minutes before showing offline.
+export const ONLINE_WINDOW_MS = 15 * 60_000;

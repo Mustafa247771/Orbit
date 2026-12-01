@@ -2,33 +2,9 @@ import { ActivityIndicator, Pressable, Text } from "react-native";
 
 import colors from "@/theme/colors";
 import { Icon, type IconName } from "./Icon";
+import { outlineTone, solidTone, textTone, type Tone } from "./tones";
 
-const TONES = {
-  accent: {
-    solid: "bg-accent",
-    outline: "border border-accent/50",
-    text: "text-accent",
-    color: colors.accent,
-  },
-  cyan: {
-    solid: "bg-cyan",
-    outline: "border border-cyan/50",
-    text: "text-cyan",
-    color: colors.cyan,
-  },
-  danger: {
-    solid: "bg-danger",
-    outline: "border border-danger/50",
-    text: "text-danger",
-    color: colors.danger,
-  },
-  gold: {
-    solid: "bg-gold",
-    outline: "border border-gold/50",
-    text: "text-gold",
-    color: colors.gold,
-  },
-};
+type ButtonTone = Extract<Tone, "accent" | "cyan" | "danger" | "gold">;
 
 const SIZES = {
   md: "h-11 px-5",
@@ -42,7 +18,7 @@ type ButtonProps = {
   icon?: IconName;
   /** solid: filled, outline: bordered, ghost: text only. */
   variant?: "solid" | "outline" | "ghost";
-  tone?: keyof typeof TONES;
+  tone?: ButtonTone;
   size?: keyof typeof SIZES;
   loading?: boolean;
   disabled?: boolean;
@@ -62,14 +38,13 @@ export function Button({
   disabled = false,
   className = "",
 }: ButtonProps) {
-  const palette = TONES[tone];
   const solid = variant === "solid";
   const box = solid
-    ? palette.solid
+    ? solidTone[tone]
     : variant === "outline"
-      ? palette.outline
+      ? outlineTone[tone]
       : "";
-  const tint = solid ? colors.space : palette.color;
+  const tint = solid ? colors.space : colors[tone];
   const inactive = disabled || loading;
 
   return (
@@ -87,7 +62,7 @@ export function Button({
         <Icon name={icon} color={tint} />
       ) : null}
       <Text
-        className={`text-[15px] font-semibold ${solid ? "text-space" : palette.text}`}
+        className={`text-[15px] font-semibold ${solid ? "text-space" : textTone[tone]}`}
       >
         {label}
       </Text>

@@ -3,14 +3,19 @@ import "fast-text-encoding";
 
 import "@/theme/interop";
 import { Stack } from "expo-router";
-import { ActivityIndicator, Text, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { View } from "react-native";
 import "../../global.css";
 
-import { NotificationSync } from "@/core/notifications/NotificationSync";
+import { StateMessage } from "@/components/ui/StateMessage";
+import { AudioHost } from "@/core/audio";
+import { loadDevicePreferences } from "@/core/preferences";
 import {
   AuthProvider,
   useAuthSession,
 } from "@/features/auth/viewmodels/AuthProvider";
+import { AchievementsProvider } from "@/features/achievements/viewmodels/AchievementsProvider";
+import { NotificationSync } from "@/features/notifications/viewmodels/NotificationSync";
 import { ProfileProvider } from "@/features/profile/viewmodels/ProfileProvider";
 import colors from "@/theme/colors";
 import { JetBrainsMono_500Medium } from "@expo-google-fonts/jetbrains-mono";
@@ -20,16 +25,15 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 
 export const unstable_settings = {
-  anchor: "(tabs)/index",
+  anchor: "(main)/index",
 };
 
 function AppNavigator() {
   const { ready, canAccessAccount } = useAuthSession();
   if (!ready) {
     return (
-      <View className="flex-1 items-center justify-center gap-4 bg-space">
-        <ActivityIndicator color={colors.accent} />
-        <Text className="text-sm text-muted">Restoring your session…</Text>
+      <View className="flex-1 justify-center bg-space">
+        <StateMessage loading message="Restoring your session…" />
       </View>
     );
   }
@@ -67,6 +71,10 @@ export default function RootLayout() {
   const ready = fontsLoaded || fontError !== null;
 
   useEffect(() => {
+    void loadDevicePreferences();
+  }, []);
+
+  useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
@@ -75,10 +83,14 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <ProfileProvider>
-        <NotificationSync />
-        <View className="flex-1 bg-space">
-          <AppNavigator />
-        </View>
+        <AchievementsProvider>
+          <StatusBar style="light" />
+          <AudioHost />
+          <NotificationSync />
+          <View className="flex-1 bg-space">
+            <AppNavigator />
+          </View>
+        </AchievementsProvider>
       </ProfileProvider>
     </AuthProvider>
   );

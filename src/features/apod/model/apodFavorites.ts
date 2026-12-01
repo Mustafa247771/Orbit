@@ -1,5 +1,6 @@
-import type { ApodEntry, ApodKind } from "./Apod.ts";
-import { isValidIsoDate } from "./apodDates.ts";
+import { isRecord } from "@/core/validation/guards";
+import { APOD_KINDS, nonEmptyString, type ApodEntry, type ApodKind } from "./Apod";
+import { isValidIsoDate } from "./apodDates";
 
 export type ApodFavorite = {
   date: string;
@@ -23,41 +24,27 @@ export function toFavorite(entry: ApodEntry, now: number): ApodFavorite {
   };
 }
 
-export const isFavorite = (list: ApodFavorite[], date: string): boolean =>
-  list.some((item) => item.date === date);
-
 // Newest saved first, trimmed to the cap.
 function tidy(list: ApodFavorite[]): ApodFavorite[] {
-  return [...list].sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_FAVORITES);
+  return [...list]
+    .sort((a, b) => b.savedAt - a.savedAt)
+    .slice(0, MAX_FAVORITES);
 }
 
-export function toggleFavorite(
-  list: ApodFavorite[],
-  entry: ApodEntry,
-  now: number,
-): ApodFavorite[] {
-  if (isFavorite(list, entry.date)) return list.filter((item) => item.date !== entry.date);
-  return tidy([toFavorite(entry, now), ...list]);
-}
-
-const KINDS: ApodKind[] = ["image", "video", "other"];
-
-const url = (value: unknown): string | null =>
-  typeof value === "string" && value.length > 0 ? value : null;
-
-function parseFavorite(raw: unknown): ApodFavorite | null {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const item = raw as Record<string, unknown>;
-  const kind = KINDS.find((k) => k === item.kind);
+function parseFavorite(item: unknown): ApodFavorite | null {
+  if (!isRecord(item)) return null;
+  const kind = APOD_KINDS.find((k) => k === item.kind);
   if (typeof item.date !== "string" || !isValidIsoDate(item.date)) return null;
-  if (typeof item.title !== "string" || item.title.length === 0 || !kind) return null;
-  if (typeof item.savedAt !== "number" || !Number.isFinite(item.savedAt)) return null;
+  if (typeof item.title !== "string" || item.title.length === 0 || !kind)
+    return null;
+  if (typeof item.savedAt !== "number" || !Number.isFinite(item.savedAt))
+    return null;
   return {
     date: item.date,
     title: item.title,
     kind,
-    thumbnailUrl: url(item.thumbnailUrl),
-    imageUrl: url(item.imageUrl),
+    thumbnailUrl: nonEmptyString(item.thumbnailUrl),
+    imageUrl: nonEmptyString(item.imageUrl),
     savedAt: item.savedAt,
   };
 }
@@ -70,7 +57,8 @@ export function parseFavorites(raw: unknown): ApodFavorite[] {
     const favorite = parseFavorite(value);
     if (!favorite) continue;
     const existing = byDate.get(favorite.date);
-    if (!existing || favorite.savedAt > existing.savedAt) byDate.set(favorite.date, favorite);
+    if (!existing || favorite.savedAt > existing.savedAt)
+      byDate.set(favorite.date, favorite);
   }
   return tidy([...byDate.values()]);
 }

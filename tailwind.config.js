@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 const colors = require("./src/theme/colors");
 module.exports = {
+  darkMode: "class",
   content: ["./src/**/*.{js,jsx,ts,tsx}"],
   presets: [require("nativewind/preset")],
   theme: {

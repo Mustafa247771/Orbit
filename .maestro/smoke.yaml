@@ -1,0 +1,7 @@
+# Smoke flow for the Orbit dev build (com.orbit.app). It needs the installed dev build,
+# the Maestro CLI, and an account that is already signed in on the device.
+# Run it with: maestro test .maestro/smoke.yaml
+appId: com.orbit.app
+---
+- launchApp
+- assertVisible: "Earth"

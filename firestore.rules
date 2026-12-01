@@ -53,15 +53,21 @@ service cloud.firestore {
         && ownMembershipOnly(before.seenBy, after.seenBy);
     }
 
-    // commentCount moves by exactly one. The comment rules below pin that move
-    // to a comment create/delete committed in the same batch.
-    function validCommentCountStep() {
+    function validCommentCountStep(postId) {
       let before = resource.data;
       let after = request.resource.data;
-      return after.diff(before).affectedKeys().hasOnly(['commentCount'])
-        && after.commentCount is int && after.commentCount >= 0
-        && (after.commentCount == before.commentCount + 1
-          || after.commentCount == before.commentCount - 1);
+      return after.commentCount is int && after.commentCount >= 0 && (
+        (after.diff(before).affectedKeys().hasOnly(['commentCount', 'lastCommentId'])
+          && after.commentCount == before.commentCount + 1
+          && after.lastCommentId is string
+          && !exists(/databases/$(database)/documents/posts/$(postId)/comments/$(after.lastCommentId))
+          && existsAfter(/databases/$(database)/documents/posts/$(postId)/comments/$(after.lastCommentId)))
+        || (after.diff(before).affectedKeys().hasOnly(['commentCount', 'lastDeletedCommentId'])
+          && after.commentCount == before.commentCount - 1
+          && after.lastDeletedCommentId is string
+          && exists(/databases/$(database)/documents/posts/$(postId)/comments/$(after.lastDeletedCommentId))
+          && !existsAfter(/databases/$(database)/documents/posts/$(postId)/comments/$(after.lastDeletedCommentId)))
+      );
     }
 
     match /posts/{postId} {
@@ -99,7 +105,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['caption'])
           && validCaption(request.resource.data.caption))
         || validEngagement()
-        || validCommentCountStep()
+        || validCommentCountStep(postId)
       );
       allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
 
@@ -112,6 +118,7 @@ service cloud.firestore {
           && request.resource.data.postId == postId
           && request.resource.data.authorUid == request.auth.uid
           && validAuthor(request.resource.data.author)
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.lastCommentId == commentId
           && getAfter(/databases/$(database)/documents/posts/$(postId)).data.commentCount
             == get(/databases/$(database)/documents/posts/$(postId)).data.commentCount + 1
           && request.resource.data.text is string
@@ -125,6 +132,7 @@ service cloud.firestore {
           || (
             (resource.data.authorUid == request.auth.uid
               || get(/databases/$(database)/documents/posts/$(postId)).data.authorUid == request.auth.uid)
+            && getAfter(/databases/$(database)/documents/posts/$(postId)).data.lastDeletedCommentId == commentId
             && getAfter(/databases/$(database)/documents/posts/$(postId)).data.commentCount
               == get(/databases/$(database)/documents/posts/$(postId)).data.commentCount - 1
           )
@@ -152,13 +160,15 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid == uid;
     }
 
-    match /follows/{uid}/{document=**} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
-    }
-
     // One report per observer and post: the id is postId_reporterUid, so a second
     // report is an update, which is not allowed.
     match /reports/{reportId} {
+      allow get: if signedIn() && (
+        (resource != null && resource.data.reporterUid == request.auth.uid)
+        || (resource == null && reportId.size() > request.auth.uid.size() + 1
+          && reportId[reportId.size() - request.auth.uid.size() - 1:reportId.size()]
+            == '_' + request.auth.uid)
+      );
       allow create: if signedIn()
         && reportId == request.resource.data.postId + '_' + request.auth.uid
         && request.resource.data.keys().hasAll(['postId', 'reporterUid', 'reason', 'note', 'createdAt'])
@@ -170,12 +180,17 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
-    // Account documents that follow the user across devices.
+    // Account documents that follow the user across devices. The owner may list
+    // and delete any of them, so account deletion clears every document.
+    function accountDocName(name) {
+      return name in ['profile', 'apodFavorites', 'tracking', 'following', 'savedArticles', 'achievements'];
+    }
+
     match /userData/{uid}/docs/{name} {
-      allow read, delete: if signedIn() && request.auth.uid == uid
-        && name in ['profile', 'apodFavorites', 'tracking'];
+      allow list, delete: if signedIn() && request.auth.uid == uid;
+      allow get: if signedIn() && request.auth.uid == uid && accountDocName(name);
       allow create, update: if signedIn() && request.auth.uid == uid
-        && name in ['profile', 'apodFavorites', 'tracking']
+        && accountDocName(name)
         && request.resource.data.keys().hasOnly(['data', 'updatedAt', 'clientUpdatedAt'])
         && request.resource.data.keys().hasAll(['data', 'updatedAt', 'clientUpdatedAt'])
         && request.resource.data.updatedAt == request.time

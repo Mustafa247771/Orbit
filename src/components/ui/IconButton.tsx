@@ -7,6 +7,8 @@ type IconButtonProps = {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** No border or fill, e.g. in a header. */
+  bare?: boolean;
 };
 
 export function IconButton({
@@ -14,6 +16,7 @@ export function IconButton({
   label,
   onPress,
   disabled = false,
+  bare = false,
 }: IconButtonProps) {
   return (
     <Pressable
@@ -23,7 +26,7 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
-      className="h-11 w-11 items-center justify-center rounded-full border border-line bg-surface/80 active:opacity-60 disabled:opacity-40"
+      className={`h-11 w-11 items-center justify-center active:opacity-60 disabled:opacity-40 ${bare ? "" : "rounded-full border border-line bg-surface/80"}`}
     >
       <Icon name={icon} />
     </Pressable>

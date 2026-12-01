@@ -9,36 +9,52 @@ import { useEffect, useMemo, useState } from "react";
 const PATH_REFRESH_MS = 10 * 60 * 1000;
 const PATH_STEPS = 180;
 
+function pathOf(catalogue: OrbitCatalogue, id: number, start: Date) {
+  const satellite = catalogue.get(id);
+  return satellite
+    ? orbitPathEci(satellite, start, PATH_STEPS).map(eciToScene)
+    : null;
+}
+
 export function useOrbitPaths(
   catalogue: OrbitCatalogue,
   visibleObjects: CatalogueObject[],
   mode: CatalogueMode | null,
   selectedId: number | null,
+  getDate: () => Date,
+  reduceMotion: boolean,
 ) {
-  const [tick, setTick] = useState(0);
+  const [start, setStart] = useState(getDate);
   useEffect(() => {
-    const timer = setInterval(
-      () => setTick((value) => value + 1),
-      PATH_REFRESH_MS,
-    );
+    if (reduceMotion) return;
+    const timer = setInterval(() => setStart(getDate()), PATH_REFRESH_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [reduceMotion, getDate]);
 
-  return useMemo(() => {
-    const start = new Date();
+  // Selecting a satellite must not rebuild every path of the mode.
+  const modePaths = useMemo(() => {
     const paths: Record<number, Vec3[]> = {};
-    const ids = new Set<number>();
-    if (mode === "bright" || mode === "tracked") {
-      visibleObjects.forEach((item) => ids.add(item.id));
-    }
-    if (selectedId !== null) ids.add(selectedId);
-
-    for (const id of ids) {
-      const satellite = catalogue.get(id);
-      if (satellite)
-        paths[id] = orbitPathEci(satellite, start, PATH_STEPS).map(eciToScene);
+    if (mode !== "bright" && mode !== "tracked") return paths;
+    for (const { id } of visibleObjects) {
+      const path = pathOf(catalogue, id, start);
+      if (path) paths[id] = path;
     }
     return paths;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- The tick rebuilds paths as time advances.
-  }, [catalogue, visibleObjects, mode, selectedId, tick]);
+  }, [catalogue, visibleObjects, mode, start]);
+
+  const selectedPath = useMemo(
+    () =>
+      selectedId === null || selectedId in modePaths
+        ? null
+        : pathOf(catalogue, selectedId, start),
+    [catalogue, modePaths, selectedId, start],
+  );
+
+  return useMemo(
+    () =>
+      selectedId !== null && selectedPath
+        ? { ...modePaths, [selectedId]: selectedPath }
+        : modePaths,
+    [modePaths, selectedId, selectedPath],
+  );
 }

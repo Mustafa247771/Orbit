@@ -1,6 +1,10 @@
+import { router } from "expo-router";
+import { Alert } from "react-native";
+
 import { Button } from "@/components/ui/Button";
 import { Footnote } from "@/components/ui/Footnote";
 import { Label } from "@/components/ui/Label";
+import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { Tag } from "@/components/ui/Tag";
@@ -12,6 +16,26 @@ import { useNewSightingViewModel } from "../viewmodels/useNewSightingViewModel";
 
 export default function NewSightingScreen() {
   const vm = useNewSightingViewModel();
+
+  async function save() {
+    const saved = await vm.save();
+    if (!saved) return;
+    Alert.alert(
+      "Sighting saved",
+      saved.visibility === "community"
+        ? "Saved on this device. Open Community to share it with your account."
+        : "Saved safely in your private observation journal.",
+      saved.visibility === "community"
+        ? [
+            { text: "Stay here", style: "cancel" },
+            {
+              text: "View community",
+              onPress: () => router.push("/community"),
+            },
+          ]
+        : [{ text: "OK" }],
+    );
+  }
 
   return (
     <StarryScreen>
@@ -31,14 +55,19 @@ export default function NewSightingScreen() {
         onTakePhoto={vm.takePhoto}
         onChoosePhoto={vm.choosePhoto}
       />
-      <CaptionField value={vm.caption} onChange={vm.setCaption} />
+      <CaptionField
+        value={vm.caption}
+        onChange={vm.setCaption}
+        error={vm.captionError}
+      />
       <SightingDetails
-        objectName={vm.object.name}
+        objectId={vm.object.value}
         observedLabel={vm.observedLabel}
         location={vm.location}
         locating={vm.locating}
         disabled={vm.busy}
         onUseLocation={vm.useCurrentLocation}
+        onChooseObject={vm.setObject}
       />
       <VisibilityPicker value={vm.visibility} onChange={vm.setVisibility} />
 
@@ -51,6 +80,7 @@ export default function NewSightingScreen() {
           {vm.error}
         </Label>
       ) : null}
+      <OpenSettingsButton blocked={vm.errorBlocked} className="mx-5 mt-3" />
 
       <Button
         label={vm.saving ? "Saving…" : "Save sighting"}
@@ -58,13 +88,14 @@ export default function NewSightingScreen() {
         size="lg"
         loading={vm.saving}
         disabled={vm.busy}
-        onPress={vm.save}
+        onPress={save}
         className="mx-5 mt-6"
       />
 
       <Footnote>
         Photos and sightings are saved offline on this device. Community posts
-        are queued until a backend is connected.
+        are shared when you open Community while signed in to the account that
+        saved them.
       </Footnote>
     </StarryScreen>
   );

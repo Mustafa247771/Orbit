@@ -6,7 +6,7 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { Tag } from "@/components/ui/Tag";
-import { formatCoordinates } from "../model/LocationService";
+import { formatCoordinates } from "@/core/location/location";
 import { MAX_LOCATIONS, type SavedLocation } from "../model/Profile";
 
 type ObservatorySectionProps = {

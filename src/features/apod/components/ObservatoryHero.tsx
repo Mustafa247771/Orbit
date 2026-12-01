@@ -1,5 +1,4 @@
 import { Image } from "expo-image";
-import { useState } from "react";
 import { Text, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 
@@ -10,6 +9,7 @@ import { Label } from "@/components/ui/Label";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { Tag } from "@/components/ui/Tag";
+import { useApodImageViewModel } from "../viewmodels/useApodImageViewModel";
 import { useReduceMotion } from "@/core/preferences";
 import colors from "@/theme/colors";
 import type { ApodEntry } from "../model/Apod";
@@ -27,21 +27,19 @@ export type ObservatoryHeroProps = {
 };
 
 function LensImage({ uri, title }: { uri: string | null; title: string }) {
-  const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
+  const image = useApodImageViewModel();
   const reduceMotion = useReduceMotion();
   return (
     <View className="absolute inset-[6%] overflow-hidden rounded-full bg-shade">
-      {uri && status !== "error" ? (
+      {uri && image.status !== "error" ? (
         <Image
           source={{ uri }}
           contentFit="cover"
           transition={reduceMotion ? 0 : 180}
           accessibilityLabel={title}
           className="h-full w-full"
-          onLoad={() => setStatus("ready")}
-          onError={() => setStatus("error")}
+          onLoad={image.onLoad}
+          onError={image.onError}
         />
       ) : (
         <View className="flex-1 items-center justify-center gap-3 px-8">
@@ -51,7 +49,7 @@ function LensImage({ uri, title }: { uri: string | null; title: string }) {
           </Text>
         </View>
       )}
-      {uri && status === "loading" ? (
+      {uri && image.status === "loading" ? (
         <View
           pointerEvents="none"
           className="absolute inset-0 items-center justify-center bg-shade"

@@ -55,10 +55,11 @@ const fragmentShader = /* glsl */ `
 
 type MoonProps = {
   getSunDirection: () => Vec3;
+  reduceMotion: boolean;
 };
 
 /** A small moon circling the globe, lit by the real Sun, so its phase changes as it goes round. */
-export function Moon({ getSunDirection }: MoonProps) {
+export function Moon({ getSunDirection, reduceMotion }: MoonProps) {
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -75,7 +76,9 @@ export function Moon({ getSunDirection }: MoonProps) {
 
   useFrame(({ clock }) => {
     if (!moon.current) return;
-    const angle = (clock.getElapsedTime() / ORBIT_SECONDS) * Math.PI * 2;
+    const angle = reduceMotion
+      ? 0
+      : (clock.getElapsedTime() / ORBIT_SECONDS) * Math.PI * 2;
     moon.current.position
       .set(Math.cos(angle), 0, -Math.sin(angle))
       .multiplyScalar(ORBIT_RADIUS)

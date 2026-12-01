@@ -23,12 +23,7 @@ export function validateAuthForm(
   }
 
   if (mode === "signup") {
-    if (fields.password && fields.password.length < 6) {
-      errors.password = "Use at least 6 characters.";
-    }
-    if (fields.password.length > 4096) {
-      errors.password = "Use no more than 4096 characters.";
-    }
+    // Length and strength come from the account's password policy (newPasswordError).
     if (!fields.confirmPassword) {
       errors.confirmPassword = "Confirm your password.";
     } else if (fields.confirmPassword !== fields.password) {

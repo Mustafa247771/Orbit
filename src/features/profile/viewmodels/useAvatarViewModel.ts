@@ -1,22 +1,14 @@
-import * as ImagePicker from "expo-image-picker";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
+import { useBlockableError } from "@/core/errors/useBlockableError";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { photoUploadAvailable, uploadPhoto } from "@/core/media/PhotoUploader";
-import { deleteAvatar } from "../model/avatarStorage";
+import { pickPhoto, PhotoPermissionError, type PhotoSource } from "@/core/media/pickPhoto";
 import { useAccountProfile } from "./ProfileProvider";
 
-const PICKER_OPTIONS = {
-  allowsEditing: true,
-  aspect: [1, 1] as [number, number],
-  exif: false,
-  mediaTypes: ["images"] as ImagePicker.MediaType[],
-  quality: 0.7,
-};
+const PICKER_OPTIONS = { allowsEditing: true, aspect: [1, 1] as [number, number], exif: false, quality: 0.7 };
 
-const CAMERA_DENIED =
-  "Camera access is off. Please allow it in your phone's Settings to take a profile photo.";
 const PHOTO_FAILED = "We could not update your photo. Please try again.";
 const UPLOAD_UNAVAILABLE =
   "Profile photos are not set up in this build, so your current photo was kept.";
@@ -26,7 +18,7 @@ export function useAvatarViewModel() {
   const { user } = useAuthSession();
   const { profile, setPhotoUri } = useAccountProfile();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { message: error, blocked: errorBlocked, show: setError } = useBlockableError();
   const running = useRef(false);
 
   const photoUri = profile?.photoUri ?? null;
@@ -38,27 +30,20 @@ export function useAvatarViewModel() {
     setError(null);
     try {
       await task();
-    } catch {
-      setError(PHOTO_FAILED);
+    } catch (failure) {
+      if (failure instanceof PhotoPermissionError) setError(failure.message, failure.blocked);
+      else setError(PHOTO_FAILED);
     } finally {
       running.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [setError]);
 
   const pick = useCallback(
-    (source: "camera" | "library") =>
+    (source: PhotoSource) =>
       run(async () => {
-        const camera = source === "camera";
-        // The system photo picker needs no library permission.
-        if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-          setError(CAMERA_DENIED);
-          return;
-        }
-        const result = camera
-          ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
-          : await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
-        if (result.canceled || !result.assets[0] || !user) return;
+        const asset = await pickPhoto(source, PICKER_OPTIONS);
+        if (!asset || !user) return;
 
         if (!photoUploadAvailable()) {
           setError(UPLOAD_UNAVAILABLE);
@@ -67,7 +52,6 @@ export function useAvatarViewModel() {
 
         // The photo is hosted online, so the https link follows the account to
         // every device. The old photo is kept if the upload or the save fails.
-        const asset = result.assets[0];
         let hosted: string;
         try {
           hosted = await uploadPhoto(asset.uri, {
@@ -81,25 +65,17 @@ export function useAvatarViewModel() {
           return;
         }
 
-        if (!(await setPhotoUri(hosted))) {
-          setError(PHOTO_FAILED);
-          return;
-        }
-        deleteAvatar(photoUri);
+        if (!(await setPhotoUri(hosted))) setError(PHOTO_FAILED);
       }),
-    [photoUri, run, setPhotoUri, user],
+    [run, setError, setPhotoUri, user],
   );
 
   const remove = useCallback(
     () =>
       run(async () => {
-        if (!(await setPhotoUri(null))) {
-          setError(PHOTO_FAILED);
-          return;
-        }
-        deleteAvatar(photoUri);
+        if (!(await setPhotoUri(null))) setError(PHOTO_FAILED);
       }),
-    [photoUri, run, setPhotoUri],
+    [run, setError, setPhotoUri],
   );
 
   const changePhoto = useCallback(() => {
@@ -119,5 +95,5 @@ export function useAvatarViewModel() {
     ]);
   }, [photoUri, pick, remove]);
 
-  return { photoUri, busy, error, changePhoto };
+  return { photoUri, busy, error, errorBlocked, changePhoto };
 }

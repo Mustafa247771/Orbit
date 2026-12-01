@@ -6,7 +6,7 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { formatCoordinates } from "../model/LocationService";
+import { formatCoordinates } from "@/core/location/location";
 import type { SavedLocation } from "../model/Profile";
 import { PLACE_NAME_MAX } from "../model/profileValidation";
 

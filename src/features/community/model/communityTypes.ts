@@ -65,3 +65,12 @@ export type FeedPage = {
   posts: CommunityPost[];
   cursor: string | null;
 };
+
+export type FeedOptions = {
+  uid: string;
+  cursor?: string | null;
+  cells?: string[];
+  followingUids?: string[];
+};
+export type PublishDraft = PostDraft & { photoUrl: string | null };
+export type ObserverActivity = { observers: Observer[]; activeToday: number };

@@ -4,13 +4,13 @@ import { Card } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { Toggle } from "@/components/ui/Toggle";
-import { LEAD_TIMES, type LeadTime } from "../viewmodels/usePassesViewModel";
+import { LEAD_TIME_SEGMENTS } from "@/features/profile/model/Profile";
 
 type PassReminderProps = {
   enabled: boolean;
-  leadTime: LeadTime;
+  leadTime: string;
   onToggle: (enabled: boolean) => void;
-  onLeadTimeChange: (leadTime: LeadTime) => void;
+  onLeadTimeChange: (leadTime: string) => void;
 };
 
 /** Reminder switch, plus how early to remind once it is on. */
@@ -30,17 +30,22 @@ export function PassReminder({
         <Toggle label="Pass reminder" value={enabled} onChange={onToggle} />
       </SettingRow>
       {enabled ? (
-        <SettingRow label="Remind me" last>
-          <View className="w-56">
+        <>
+          <SettingRow
+            label="Reminder lead time"
+            hint="Minutes before an ISS pass"
+            last
+          />
+          <View className="px-4 pb-4">
             <SegmentedControl
-              label="Reminder lead time"
-              options={LEAD_TIMES}
+              label="Reminder lead time in minutes"
+              options={LEAD_TIME_SEGMENTS}
               value={leadTime}
               onChange={onLeadTimeChange}
               tone="cyan"
             />
           </View>
-        </SettingRow>
+        </>
       ) : null}
     </Card>
   );

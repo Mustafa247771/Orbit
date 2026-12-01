@@ -1,4 +1,8 @@
-import { formatDistance, formatSpeed, type DevicePreferences } from "@/core/preferences";
+import {
+  formatDistance,
+  formatSpeed,
+  type DevicePreferences,
+} from "@/core/preferences";
 import type { SatelliteDetails } from "@/core/orbit/details";
 
 export type SatelliteDetailsView = {

@@ -1,4 +1,3 @@
-/* eslint-disable react/no-unknown-property */
 import { Canvas, useFrame } from "@react-three/fiber/native";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { View, type GestureResponderEvent } from "react-native";

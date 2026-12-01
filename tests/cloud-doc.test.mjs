@@ -1,13 +1,14 @@
+import "./helpers/register-source-aliases.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
+const {
   accountDocErrorMessage,
   cacheFileName,
   decideWinner,
   parseCacheEnvelope,
   parseCloudCopy,
   settleAfterPush,
-} from "../src/core/storage/cloudDocModel.ts";
+} = await import("../src/core/storage/cloudDocModel.ts");
 
 const cloud = (t, data = { from: "cloud" }) => ({ data, clientUpdatedAt: t });
 const cache = (t, pending, data = { from: "cache" }) => ({
@@ -21,26 +22,26 @@ test("cache file name is per document and per account", () => {
 });
 
 test("nothing anywhere decides none", () => {
-  assert.deepEqual(decideWinner(null, null), { use: "none", push: false });
+  assert.deepEqual(decideWinner(null, null), { use: "none" });
 });
 
 test("cloud only is used without pushing", () => {
-  assert.deepEqual(decideWinner(cloud(5), null), { use: "cloud", push: false });
+  assert.deepEqual(decideWinner(cloud(5), null), { use: "cloud" });
 });
 
 test("phone copy with an empty cloud is uploaded", () => {
-  assert.deepEqual(decideWinner(null, cache(5, false)), { use: "cache", push: true });
-  assert.deepEqual(decideWinner(null, cache(5, true)), { use: "cache", push: true });
+  assert.deepEqual(decideWinner(null, cache(5, false)), { use: "cache" });
+  assert.deepEqual(decideWinner(null, cache(5, true)), { use: "cache" });
 });
 
 test("a pending phone copy beats the cloud copy whatever the clocks say", () => {
-  assert.deepEqual(decideWinner(cloud(5), cache(9, true)), { use: "cache", push: true });
-  assert.deepEqual(decideWinner(cloud(9), cache(5, true)), { use: "cache", push: true });
-  assert.deepEqual(decideWinner(cloud(9), cache(9, true)), { use: "cache", push: true });
+  assert.deepEqual(decideWinner(cloud(5), cache(9, true)), { use: "cache" });
+  assert.deepEqual(decideWinner(cloud(9), cache(5, true)), { use: "cache" });
+  assert.deepEqual(decideWinner(cloud(9), cache(9, true)), { use: "cache" });
 });
 
 test("a confirmed phone copy never beats the cloud, even when newer", () => {
-  assert.deepEqual(decideWinner(cloud(5), cache(9, false)), { use: "cloud", push: false });
+  assert.deepEqual(decideWinner(cloud(5), cache(9, false)), { use: "cloud" });
 });
 
 test("cache envelope parsing keeps the pending flag and rejects bad files", () => {

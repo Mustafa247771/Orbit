@@ -1,48 +1,132 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 
+import { getElements } from "@/core/satellites/CatalogueRepository";
+import { fromSatelliteElements } from "@/core/orbit/propagate";
+import { DEFAULT_ACCOUNT_SETTINGS } from "@/features/profile/model/Profile";
+import { useAccountProfile } from "@/features/profile/viewmodels/ProfileProvider";
+import { useNotificationSettings } from "@/features/profile/viewmodels/useNotificationSettings";
+import { usePassLocations } from "./usePassLocations";
 import {
-    SAMPLE_LOCATIONS,
-    SAMPLE_NEXT_PASS,
-    SAMPLE_PASSES,
-} from "../model/samplePasses";
+  predictPasses,
+  type PredictedPass,
+} from "../model/PassPredictionService";
+import { nextPassView, passView } from "../model/passViews";
+import { getCloudForecast } from "../model/WeatherService";
 
-export const LEAD_TIMES = [
-  { value: "5", label: "5 min" },
-  { value: "10", label: "10 min" },
-  { value: "20", label: "20 min" },
-] as const;
-
-export type LeadTime = (typeof LEAD_TIMES)[number]["value"];
+type PassResult = {
+  key: string;
+  passes: PredictedPass[];
+  stale: boolean;
+  warning: string | null;
+  error: string | null;
+};
 
 export function usePassesViewModel() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [locationIndex, setLocationIndex] = useState(0);
-  const [reminder, setReminder] = useState(true);
-  const [leadTime, setLeadTime] = useState<LeadTime>("10");
-  const [secondsLeft, setSecondsLeft] = useState(
-    SAMPLE_NEXT_PASS.startsInSeconds,
-  );
+  const noradId =
+    Number.isSafeInteger(Number(id)) && Number(id) > 0 ? Number(id) : 25544;
+  const account = useAccountProfile();
+  const notifications = useNotificationSettings();
+  const settings = account.profile?.settings ?? DEFAULT_ACCOUNT_SETTINGS;
+  const locations = usePassLocations(account.profile);
+  const { location } = locations;
+  const [selectedPass, setSelectedPass] = useState<PredictedPass | null>(null);
+  const [result, setResult] = useState<PassResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [visibleOnly, setVisibleOnly] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const { minElevation, maxCloud } = settings;
+  const key = location
+    ? `${noradId}|${location.latitude}|${location.longitude}|${minElevation}|${maxCloud}|${attempt}`
+    : null;
 
   useEffect(() => {
-    const timer = setInterval(
-      () => setSecondsLeft((current) => Math.max(0, current - 1)),
-      1000,
+    if (!location || !key) return;
+    let current = true;
+    const finish = (outcome: Omit<PassResult, "key">) => {
+      if (current) setResult({ key, ...outcome });
+    };
+    Promise.all([getElements(noradId), getCloudForecast(location)]).then(
+      ([ephemeris, weather]) =>
+        finish({
+          passes: predictPasses(
+            fromSatelliteElements(ephemeris.elements),
+            location,
+            weather,
+            { minElevation, maxCloud },
+          ),
+          stale: ephemeris.stale,
+          warning:
+            weather === null
+              ? "Cloud data is unavailable; optical visibility cannot be confirmed."
+              : null,
+          error: null,
+        }),
+      (caught: unknown) =>
+        finish({
+          passes: [],
+          stale: false,
+          warning: null,
+          error:
+            caught instanceof Error
+              ? caught.message
+              : "Could not calculate upcoming passes.",
+        }),
     );
+    return () => {
+      current = false;
+    };
+  }, [key, noradId, location, minElevation, maxCloud]);
+
+  const ready = result?.key === key ? result : null;
+  const loading = key !== null && !ready;
+  const passes = ready?.passes ?? [];
+  const refresh = () => {
+    setSelectedPass(null);
+    setAttempt((value) => value + 1);
+  };
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
+  const reminder = Boolean(account.profile?.settings.notifications.passAlerts);
+  const leadTime = String(settings.leadMinutes);
+  const future = passes.filter((pass) => pass.endAt > now);
+  const displayed = visibleOnly
+    ? future.filter((pass) => pass.opticallyVisible)
+    : future;
+  const next = future[0] ?? null;
   return {
-    noradId: id ?? "25544",
-    location: SAMPLE_LOCATIONS[locationIndex],
-    nextLocation: () =>
-      setLocationIndex((current) => (current + 1) % SAMPLE_LOCATIONS.length),
-    nextPass: SAMPLE_NEXT_PASS,
-    secondsLeft,
+    noradId,
+    ...locations,
+    selectedPass,
+    openPass: setSelectedPass,
+    closePass: () => setSelectedPass(null),
+    warning: ready?.warning ?? null,
+    loading,
+    error: ready?.error ?? null,
+    stale: ready?.stale ?? false,
+    refresh,
+    visibleOnly,
+    setVisibleOnly,
+    next,
+    nextPass: next ? nextPassView(next) : null,
+    secondsLeft: next
+      ? Math.max(0, Math.floor((next.startAt - now) / 1000))
+      : 0,
+    upcoming: displayed.map((prediction) => ({
+      ...passView(prediction),
+      prediction,
+    })),
     reminder,
-    setReminder,
     leadTime,
-    setLeadTime,
-    upcoming: SAMPLE_PASSES,
+    reminderError: notifications.error,
+    reminderBlocked: notifications.errorBlocked,
+    setReminder: (enabled: boolean) =>
+      void notifications.toggle("passAlerts", enabled),
+    setLeadTime: (value: string) =>
+      account.updateSettings({ leadMinutes: Number(value) }),
   };
 }

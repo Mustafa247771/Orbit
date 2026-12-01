@@ -4,6 +4,7 @@ import { ScrollView, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { Label } from "@/components/ui/Label";
+import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
 import { CAPTION_MAX, type PostErrors } from "../model/postValidation";
@@ -20,6 +21,7 @@ type ComposeSheetProps = {
   picking: boolean;
   errors: PostErrors;
   error: string | null;
+  errorBlocked: boolean;
   onClose: () => void;
   onCaption: (value: string) => void;
   onObjectName: (value: string) => void;
@@ -39,6 +41,7 @@ export function ComposeSheet({
   picking,
   errors,
   error,
+  errorBlocked,
   onClose,
   onCaption,
   onObjectName,
@@ -133,6 +136,7 @@ export function ComposeSheet({
           </View>
         ) : null}
         <FormMessage>{error}</FormMessage>
+        <OpenSettingsButton blocked={errorBlocked} />
         <FormMessage tone="muted">
           {picking ? "Opening photos…" : null}
         </FormMessage>
