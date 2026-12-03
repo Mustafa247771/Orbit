@@ -174,7 +174,7 @@ test("a 403 on one group does not stop the others; only that group is retried af
   assert.equal(retried.catalogue.objects.length, 5);
 });
 
-test("another HTTP failure also continues, but automatic updates stay paused until a manual retry", async () => {
+test("another HTTP failure also continues and is retried after 30 minutes", async () => {
   mock.timers.enable({ apis: ["Date"], now: START });
   const repository = await freshRepository();
   celestrak({ active: broken });
@@ -186,18 +186,20 @@ test("another HTTP failure also continues, but automatic updates stay paused unt
   assert.equal(result.catalogue.objects.length, 4);
 
   celestrak();
-  mock.timers.tick(3 * 3600_000);
-  assert.equal(repository.needsRefresh(), false);
   const count = requests.length;
+  mock.timers.tick(30 * 60_000 - 1);
+  assert.equal(repository.needsRefresh(), false);
   await repository.refresh();
   assert.equal(requests.length, count);
 
-  const retried = await repository.refresh(true);
-  assert.deepEqual(asked(count), ALL_GROUPS);
+  mock.timers.tick(1);
+  assert.equal(repository.needsRefresh(), true);
+  const retried = await repository.refresh();
+  assert.deepEqual(asked(count), ["active"]);
   assert.equal(retried.error, null);
 });
 
-test("with several failures the first message is kept and a non-403 HTTP failure pauses updates", async () => {
+test("with several failures the first message is kept and every failed group waits 30 minutes", async () => {
   mock.timers.enable({ apis: ["Date"], now: START });
   const repository = await freshRepository();
   celestrak({ visual: blocked, active: broken });
@@ -205,8 +207,10 @@ test("with several failures the first message is kept and a non-403 HTTP failure
   const result = await repository.refresh();
   assert.match(result.error, /no newer bright objects data yet/);
   assert.doesNotMatch(result.error, /HTTP 500/);
-  mock.timers.tick(60 * 60_000);
+  mock.timers.tick(30 * 60_000 - 1);
   assert.equal(repository.needsRefresh(), false);
+  mock.timers.tick(1);
+  assert.equal(repository.needsRefresh(), true);
 });
 
 test("a failed connection stops after the first group and is retried in 5 minutes", async () => {

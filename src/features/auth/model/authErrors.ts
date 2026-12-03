@@ -5,7 +5,6 @@ const MESSAGES: Record<string, string> = {
     "Google sign-in is not configured yet. Please use email sign-in for now.",
   "google/native-build-required":
     "Google sign-in needs the updated app build. You can use email and password for now.",
-  "google/mobile-only": "Google sign-in is available in the mobile app.",
   "google/no-token": "Google sign-in did not finish. Please try again.",
   PLAY_SERVICES_NOT_AVAILABLE: "Update Google Play services and try again.",
   DEVELOPER_ERROR:

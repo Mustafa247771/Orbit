@@ -4,12 +4,15 @@ import { Share } from "react-native";
 import { communityErrorMessage } from "../model/communityErrors";
 import type { CommunityPost } from "../model/communityTypes";
 import { deletePost, setEngagement } from "../model/FirestoreCommunityRepository";
+import type { NotificationActor } from "../model/notificationTypes";
+import { notifyQuietly } from "../model/notifyQuietly";
 
 export function useFeedActions(
   uid: string | null,
   posts: CommunityPost[],
   setPosts: (change: (posts: CommunityPost[]) => CommunityPost[]) => void,
   setError: (error: string | null) => void,
+  actor: NotificationActor | null,
 ) {
   const pending = useRef(new Set<string>());
 
@@ -28,6 +31,14 @@ export function useFeedActions(
     set(on ? [...before, uid] : before.filter((value) => value !== uid));
     try {
       await setEngagement(id, field, uid, on);
+      if (field === "starredBy" && on && actor && post.author.uid !== uid) {
+        notifyQuietly(post.author.uid, {
+          type: "star",
+          actor,
+          postId: post.id,
+          objectName: post.objectName,
+        });
+      }
     } catch (failure) {
       set(before);
       setError(communityErrorMessage(failure));
@@ -56,8 +67,8 @@ export function useFeedActions(
       await Share.share({
         message: `${post.author.name} spotted ${post.objectName}${post.city ? ` from ${post.city}` : ""} on Orbit.\n${post.caption}${post.photoUrl ? `\n${post.photoUrl}` : ""}`,
       });
-    } catch (failure) {
-      setError(communityErrorMessage(failure));
+    } catch {
+      setError("Could not open the share sheet. Try again.");
     }
   };
 

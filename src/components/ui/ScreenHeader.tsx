@@ -11,6 +11,7 @@ type HeaderAction = {
   icon: IconName;
   label: string;
   onPress: () => void;
+  badge?: number;
 };
 
 type ScreenHeaderProps = {
@@ -20,6 +21,8 @@ type ScreenHeaderProps = {
   /** Sits to the right of the title, e.g. a small emblem. */
   trailing?: ReactNode;
   action?: HeaderAction;
+  /** A second button, left of `action`. */
+  secondaryAction?: HeaderAction;
   /** The screen's accent colour: the wordmark star and the eyebrow. */
   tone?: Extract<Tone, "mint" | "cyan" | "violet" | "gold">;
   children?: ReactNode;
@@ -37,6 +40,7 @@ export function ScreenHeader({
   subtitle,
   trailing,
   action,
+  secondaryAction,
   tone = "mint",
   children,
 }: ScreenHeaderProps) {
@@ -60,7 +64,10 @@ export function ScreenHeader({
         </View>
 
         <IconButton bare icon="back" label="Back" onPress={goBack} />
-        {action ? <IconButton bare {...action} /> : <View className="h-11 w-11" />}
+        <View className="flex-row">
+          {secondaryAction ? <IconButton bare {...secondaryAction} /> : null}
+          {action ? <IconButton bare {...action} /> : <View className="h-11 w-11" />}
+        </View>
       </View>
 
       {title ? (

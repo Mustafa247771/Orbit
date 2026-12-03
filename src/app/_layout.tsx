@@ -15,6 +15,7 @@ import {
   useAuthSession,
 } from "@/features/auth/viewmodels/AuthProvider";
 import { AchievementsProvider } from "@/features/achievements/viewmodels/AchievementsProvider";
+import { CommunityNotificationsProvider } from "@/features/community/viewmodels/CommunityNotificationsProvider";
 import { NotificationSync } from "@/features/notifications/viewmodels/NotificationSync";
 import { ProfileProvider } from "@/features/profile/viewmodels/ProfileProvider";
 import colors from "@/theme/colors";
@@ -84,12 +85,14 @@ export default function RootLayout() {
     <AuthProvider>
       <ProfileProvider>
         <AchievementsProvider>
-          <StatusBar style="light" />
-          <AudioHost />
-          <NotificationSync />
-          <View className="flex-1 bg-space">
-            <AppNavigator />
-          </View>
+          <CommunityNotificationsProvider>
+            <StatusBar style="light" />
+            <AudioHost />
+            <NotificationSync />
+            <View className="flex-1 bg-space">
+              <AppNavigator />
+            </View>
+          </CommunityNotificationsProvider>
         </AchievementsProvider>
       </ProfileProvider>
     </AuthProvider>

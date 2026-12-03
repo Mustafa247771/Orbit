@@ -54,8 +54,14 @@ test("an old profile document keeps its settings, places and photo", () => {
     photoUri: "https://res.cloudinary.com/x/avatar.jpg",
   };
   const parsed = parseAccountProfile(fromCloud(old));
-  // Profiles saved before the Badges switch existed get it turned on.
-  assert.deepEqual(parsed.settings.notifications, { ...old.settings.notifications, badges: true });
+  // Profiles saved before the Badges and community switches existed get them turned on.
+  assert.deepEqual(parsed.settings.notifications, {
+    ...old.settings.notifications,
+    badges: true,
+    communityLikes: true,
+    communityComments: true,
+    communityFollows: true,
+  });
   assert.deepEqual(
     { ...parsed, settings: { ...parsed.settings, notifications: old.settings.notifications } },
     old,

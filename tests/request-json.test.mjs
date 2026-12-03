@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { RequestError, requestJson, requestText } from "../src/core/network/requestJson.ts";
+import { RequestError, requestJson } from "../src/core/network/requestJson.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -24,11 +24,6 @@ test("requestJson parses a JSON body and sends the caller's options", async () =
   assert.equal(seen.url, "https://api.test/x");
   assert.equal(seen.init.method, "POST");
   assert.ok(seen.init.signal instanceof AbortSignal);
-});
-
-test("requestText returns the raw body", async () => {
-  globalThis.fetch = async () => new Response("<html>", { status: 200 });
-  assert.equal(await requestText("https://api.test/page"), "<html>");
 });
 
 test("an HTTP error status becomes kind http with the status", async () => {

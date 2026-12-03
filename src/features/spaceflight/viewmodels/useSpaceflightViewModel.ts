@@ -1,5 +1,5 @@
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAccountSet } from "@/core/storage/accountSet";
 import { timeAgo } from "@/core/time/timeAgo";
@@ -30,27 +30,31 @@ export function useSpaceflightViewModel() {
   const [category, setCategory] = useState<CategoryId>("all");
   const [savedOpen, setSavedOpen] = useState(false);
 
-  const load = useCallback(
-    (force: boolean) =>
-      getLatestNews(force)
-        .then(
-          (latest) => {
-            setArticles(latest);
-            setFetchedAt(Date.now());
-            setError(null);
-          },
-          (caught: unknown) => {
-            setError(
-              caught instanceof Error ? caught.message : "News is unavailable.",
-            );
-          },
-        )
-        .finally(() => {
-          setLoading(false);
-          setRefreshing(false);
-        }),
-    [],
-  );
+  const latestRequest = useRef(0);
+
+  const load = useCallback((force: boolean) => {
+    const request = ++latestRequest.current;
+    return getLatestNews(force)
+      .then(
+        (latest) => {
+          if (request !== latestRequest.current) return;
+          setArticles(latest);
+          setFetchedAt(Date.now());
+          setError(null);
+        },
+        (caught: unknown) => {
+          if (request !== latestRequest.current) return;
+          setError(
+            caught instanceof Error ? caught.message : "News is unavailable.",
+          );
+        },
+      )
+      .finally(() => {
+        if (request !== latestRequest.current) return;
+        setLoading(false);
+        setRefreshing(false);
+      });
+  }, []);
 
   useEffect(() => {
     // Deferred so the load's state updates do not run inside the effect itself.

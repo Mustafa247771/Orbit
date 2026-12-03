@@ -30,6 +30,21 @@ const NOTIFICATIONS = [
     label: "Badges",
     hint: "A notification when you earn a new badge.",
   },
+  {
+    key: "communityLikes",
+    label: "Likes on my sightings",
+    hint: "When someone stars one of your sightings.",
+  },
+  {
+    key: "communityComments",
+    label: "Comments on my sightings",
+    hint: "When someone comments on one of your sightings.",
+  },
+  {
+    key: "communityFollows",
+    label: "New followers",
+    hint: "When someone starts following you.",
+  },
 ] as const;
 
 type NotificationsSectionProps = {

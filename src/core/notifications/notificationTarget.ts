@@ -1,6 +1,11 @@
-export type NotificationTarget = "/apod" | "/launches" | "/achievements" | `/passes/${number}`;
+export type NotificationTarget =
+  | "/apod"
+  | "/launches"
+  | "/achievements"
+  | "/community"
+  | `/passes/${number}`;
 
-const ALLOWED: readonly NotificationTarget[] = ["/apod", "/launches", "/achievements"];
+const ALLOWED: readonly NotificationTarget[] = ["/apod", "/launches", "/achievements", "/community"];
 
 /** Maps notification payload data to an allow-listed route, or null. */
 export function notificationTarget(data: unknown): NotificationTarget | null {

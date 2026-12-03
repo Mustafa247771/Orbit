@@ -1,7 +1,7 @@
 import { selectionHaptic } from "@/core/preferences";
 import { Pressable, Text, View } from "react-native";
 
-import { softBoxTone, type Tone } from "./tones";
+import { softBoxTone } from "./tones";
 
 type Option<T extends string> = {
   value: T;
@@ -13,7 +13,7 @@ type SegmentedControlProps<T extends string> = {
   options: readonly Option<T>[];
   value: T;
   onChange: (value: T) => void;
-  tone?: Extract<Tone, "accent" | "cyan" | "gold" | "violet">;
+  tone?: keyof typeof softBoxTone;
 };
 
 export function SegmentedControl<T extends string>({

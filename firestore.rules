@@ -140,6 +140,58 @@ service cloud.firestore {
       }
     }
 
+    // Community alerts live in the recipient's inbox. There is no backend (Spark plan),
+    // so the observer who stars, comments or follows writes the alert from their own
+    // client. The document id names the actor and the target, so repeating an action
+    // would be an update of an existing alert, and only the inbox owner may update:
+    // nobody can stack a second one. The owner reads, marks read and clears; the
+    // per-type switches are applied on the owner's device.
+    function validNotificationActor(actor) {
+      return actor is map
+        && actor.keys().hasOnly(['uid', 'name', 'initials'])
+        && actor.keys().hasAll(['uid', 'name', 'initials'])
+        && actor.uid == request.auth.uid
+        && actor.name is string && actor.name.size() >= 1 && actor.name.size() <= 40
+        && actor.initials is string && actor.initials.size() <= 3;
+    }
+
+    function postBelongsTo(postId, ownerUid) {
+      return get(/databases/$(database)/documents/posts/$(postId)).data.authorUid == ownerUid;
+    }
+
+    // One read of the post: it is the recipient's and the actor really starred it
+    // (the star is written before the alert is sent).
+    function starredOwnedPost(postId, ownerUid) {
+      let post = get(/databases/$(database)/documents/posts/$(postId)).data;
+      return post.authorUid == ownerUid && request.auth.uid in post.starredBy;
+    }
+
+    // One read of the comment: it exists under that post and the actor wrote it.
+    function ownCommentOn(postId, commentId) {
+      let comment = get(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)).data;
+      return comment.authorUid == request.auth.uid && comment.postId == postId;
+    }
+
+    // star: star_<postId>_<actor>, for a post of the recipient that the actor starred.
+    // comment: comment_<commentId>, for the actor's own comment on a post of the recipient
+    // (the 8 characters of 'comment_' are dropped to get the comment id).
+    // follow: follow_<actor>, with no post.
+    function validNotificationTarget(id, ownerUid) {
+      let data = request.resource.data;
+      return (data.type == 'star'
+          && data.postId is string
+          && id == 'star_' + data.postId + '_' + request.auth.uid
+          && starredOwnedPost(data.postId, ownerUid))
+        || (data.type == 'comment'
+          && data.postId is string
+          && id.matches('comment_.+')
+          && postBelongsTo(data.postId, ownerUid)
+          && ownCommentOn(data.postId, id[8:id.size()]))
+        || (data.type == 'follow'
+          && data.postId == null
+          && id == 'follow_' + request.auth.uid);
+    }
+
     match /users/{uid} {
       allow read: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid
@@ -158,6 +210,28 @@ service cloud.firestore {
         && request.resource.data.rank is string && request.resource.data.rank.size() <= 30
         && request.resource.data.lastActiveAt == request.time;
       allow delete: if signedIn() && request.auth.uid == uid;
+
+      match /notifications/{notificationId} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true;
+        allow create: if signedIn()
+          && request.auth.uid != uid
+          && request.resource.data.keys().hasAll([
+            'type', 'actor', 'postId', 'objectName', 'createdAt', 'read'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'type', 'actor', 'postId', 'objectName', 'createdAt', 'read'
+          ])
+          && request.resource.data.type in ['star', 'comment', 'follow']
+          && validNotificationActor(request.resource.data.actor)
+          && nullOrString(request.resource.data.postId, 128)
+          && nullOrString(request.resource.data.objectName, 40)
+          && validNotificationTarget(notificationId, uid)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.read == false;
+      }
     }
 
     // One report per observer and post: the id is postId_reporterUid, so a second

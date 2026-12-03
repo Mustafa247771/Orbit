@@ -33,7 +33,8 @@ export type AccountSet<T> = {
   error: string | null;
   notice: string | null;
   has: (id: string) => boolean;
-  toggle: (item: T) => void;
+  /** False when the change was refused (list not loaded, guest) and nothing was queued. */
+  toggle: (item: T) => boolean;
   add: (item: T) => void;
   remove: (id: string) => void;
   /** Loads again, e.g. after the list could not be loaded. */
@@ -160,8 +161,8 @@ export function useAccountSet<T>(
   }, [docName, show]);
 
   const mutate = useCallback(
-    (mutation: SetMutation<T>) => {
-      if (uid === null) return;
+    (mutation: SetMutation<T>): boolean => {
+      if (uid === null) return false;
       const current = latest.current;
       const { text } = options.current;
       if (current?.uid !== uid || !current.initialized) {
@@ -169,11 +170,12 @@ export function useAccountSet<T>(
           uid,
           message: current?.uid === uid ? text.loadFailed : text.notReady,
         });
-        return;
+        return false;
       }
       show({ ...current, state: enqueueMutation(current.state, mutation) });
       setProblem(null);
       void drain();
+      return true;
     },
     [uid, show, drain],
   );
@@ -193,7 +195,7 @@ export function useAccountSet<T>(
         visibleItems(current.state, id, options.current.maxItems).some(
           (entry) => id(entry) === key,
         );
-      mutate(present ? { type: "remove", id: key } : { type: "add", item });
+      return mutate(present ? { type: "remove", id: key } : { type: "add", item });
     },
     [mutate],
   );

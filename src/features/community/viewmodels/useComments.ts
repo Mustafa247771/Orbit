@@ -2,23 +2,33 @@ import { useState } from "react";
 
 import { validateComment } from "../model/commentValidation";
 import { communityErrorMessage } from "../model/communityErrors";
-import type { AuthorSnapshot, PostComment } from "../model/communityTypes";
+import type {
+  AuthorSnapshot,
+  CommunityPost,
+  PostComment,
+} from "../model/communityTypes";
 import {
   addComment,
   deleteComment,
   listComments,
 } from "../model/FirestoreCommunityRepository";
+import type { NotificationActor } from "../model/notificationTypes";
+import { notifyQuietly } from "../model/notifyQuietly";
 
 type Thread = {
   postId: string;
   items: PostComment[];
   loading: boolean;
   error: string | null;
+  // Whom a new comment alerts; null when the post is not in the feed.
+  owner: { uid: string; objectName: string } | null;
 };
 
 export function useComments(
   author: AuthorSnapshot | null,
   onCountChange: (id: string, delta: number) => void,
+  posts: CommunityPost[],
+  actor: NotificationActor | null,
 ) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [text, setText] = useState("");
@@ -33,7 +43,14 @@ export function useComments(
 
   const open = (postId: string) => {
     if (busy) return;
-    setThread({ postId, items: [], loading: true, error: null });
+    const post = posts.find((item) => item.id === postId);
+    setThread({
+      postId,
+      items: [],
+      loading: true,
+      error: null,
+      owner: post ? { uid: post.author.uid, objectName: post.objectName } : null,
+    });
     setText("");
     setInputError(null);
     listComments(postId).then(
@@ -55,7 +72,7 @@ export function useComments(
 
   const add = async () => {
     if (!thread || thread.loading || busy) return;
-    const { postId } = thread;
+    const { postId, owner } = thread;
     const problem = validateComment(text);
     setInputError(problem);
     patch(postId, () => ({ error: null }));
@@ -70,6 +87,15 @@ export function useComments(
       patch(postId, (current) => ({ items: [...current.items, comment] }));
       setText("");
       onCountChange(postId, 1);
+      if (actor && owner && owner.uid !== actor.uid) {
+        notifyQuietly(owner.uid, {
+          type: "comment",
+          actor,
+          postId,
+          objectName: owner.objectName,
+          commentId: comment.id,
+        });
+      }
     } catch (failure) {
       patch(postId, () => ({ error: communityErrorMessage(failure) }));
     } finally {

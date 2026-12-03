@@ -21,6 +21,7 @@ import { useDevicePreferences, useReduceMotion } from "@/core/preferences";
 import { formatDetails, type SatelliteDetailsView } from "./formatDetails";
 import { useCatalogue } from "./useCatalogue";
 import { useGlobeMenu } from "./useGlobeMenu";
+import { useGlobeShortcuts } from "./useGlobeShortcuts";
 import { useObjectSearch } from "./useObjectSearch";
 import { useOrbitPaths } from "./useOrbitPaths";
 import { useGlobeDate } from "./useGlobeDate";
@@ -28,8 +29,6 @@ import { useTracking } from "./useTracking";
 import { useUserLocation } from "./useUserLocation";
 
 export type { SatelliteDetailsView, SatelliteFamily, Vec3 };
-
-export type SatelliteSummary = ReturnType<typeof summary>;
 
 const DETAILS_REFRESH_MS = 1000;
 
@@ -40,6 +39,7 @@ function summary({ id, name, kind }: CatalogueObject) {
 export function useEarthViewModel() {
   const {
     data,
+    error: satelliteError,
     refreshing,
     retry: retrySatellites,
     status: satelliteStatus,
@@ -90,6 +90,12 @@ export function useEarthViewModel() {
 
     return item ? summary(item) : null;
   }, [selectedId, catalogue]);
+  const shortcuts = useGlobeShortcuts({
+    signedIn: menu.canAccessMenu,
+    menuOpen: menu.menuOpen,
+    hasSelection: selected !== null,
+    openLogin: menu.openLogin,
+  });
 
   const orbitPaths = useOrbitPaths(
     catalogue,
@@ -194,9 +200,10 @@ export function useEarthViewModel() {
     clearSelection,
     details,
     ...menu,
+    ...shortcuts,
     getDate,
     satelliteStatus,
-    satelliteError: data.error ?? data.catalogue?.warning ?? null,
+    satelliteError,
     refreshing,
     retrySatellites,
     retryTracking,

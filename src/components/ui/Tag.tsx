@@ -1,19 +1,18 @@
 import { View } from "react-native";
 
 import { Label, type LabelTone } from "./Label";
-import { solidTone, type Tone } from "./tones";
+import { solidTone } from "./tones";
 
-const TONES: Record<string, { box: string; label: LabelTone; dot: Tone }> = {
+const TONES: Record<string, { box: string; label: LabelTone; dot: keyof typeof solidTone }> = {
   neutral: { box: "border-line", label: "muted", dot: "muted" },
   accent: { box: "border-accent/40 bg-accent/10", label: "accent", dot: "accent" },
   gold: { box: "border-gold/40 bg-gold/10", label: "gold", dot: "gold" },
   cyan: { box: "border-cyan/40 bg-space/70", label: "cyan", dot: "cyan" },
-  dark: { box: "border-line bg-space/80", label: "ink", dot: "ink" },
 };
 
 type TagProps = {
   label: string;
-  tone?: "neutral" | "accent" | "gold" | "cyan" | "dark";
+  tone?: "neutral" | "accent" | "gold" | "cyan";
   /** A small dot before the label, for live status. */
   dot?: boolean;
 };
