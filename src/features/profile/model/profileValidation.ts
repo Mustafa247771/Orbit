@@ -103,6 +103,9 @@ function parseNotifications(raw: unknown): NotificationSettings {
     launchReminders: flag(source.launchReminders, defaults.launchReminders),
     dailyPicture: flag(source.dailyPicture, defaults.dailyPicture),
     badges: flag(source.badges, defaults.badges),
+    communityLikes: flag(source.communityLikes, defaults.communityLikes),
+    communityComments: flag(source.communityComments, defaults.communityComments),
+    communityFollows: flag(source.communityFollows, defaults.communityFollows),
   };
 }
 

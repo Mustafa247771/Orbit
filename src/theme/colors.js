@@ -18,10 +18,9 @@ module.exports = {
   // Accents.
   mint: "#7CF3C5",
   violet: "#AB9EFF",
-  rose: { DEFAULT: "#FF6680", light: "#FF9CAF" },
+  rose: { light: "#FF9CAF" },
   // Backgrounds, darkest first.
   shade: "#0A1220",
-  deep: "#061524",
   // Borders, faintest first.
   edge: {
     dim: "#28354A",

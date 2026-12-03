@@ -3,8 +3,6 @@ import { MAX_PHOTO_BYTES } from "@/core/media/PhotoUploader";
 import type * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 
-import { communityErrorMessage } from "../model/communityErrors";
-
 export function usePhotoPicker(
   setError: (message: string | null, blocked?: boolean) => void,
   onPicked: () => void,
@@ -28,7 +26,7 @@ export function usePhotoPicker(
       if (failure instanceof PhotoPermissionError) {
         setError(failure.message, failure.blocked);
       } else {
-        setError(communityErrorMessage(failure));
+        setError(camera ? "Could not open the camera. Try again." : "Could not open your photos. Try again.");
       }
     } finally {
       setPicking(false);

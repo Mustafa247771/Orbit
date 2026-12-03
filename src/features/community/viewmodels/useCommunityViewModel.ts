@@ -13,11 +13,13 @@ import {
   type ObserverView,
   type PostView,
 } from "../model/communityViews";
+import type { NotificationActor } from "../model/notificationTypes";
 import { useAutoPublish } from "./useAutoPublish";
 import { useComments } from "./useComments";
 import { useCompose } from "./useCompose";
 import { useFeed } from "./useFeed";
 import { useFollowing } from "./useFollowing";
+import { useNotificationsInbox } from "./useNotificationsInbox";
 import { useObserverSearch } from "./useObserverSearch";
 import { usePresence } from "./usePresence";
 import { useReport } from "./useReport";
@@ -40,15 +42,22 @@ export function useCommunityViewModel() {
         : null,
     [uid, name, rank.title],
   );
-  const following = useFollowing(uid);
-  const feed = useFeed(uid, defaultLocation, following);
+  // The rules accept exactly these keys in an alert's actor, so no rank.
+  const actor = useMemo<NotificationActor | null>(
+    () =>
+      author && { uid: author.uid, name: author.name, initials: author.initials },
+    [author],
+  );
+  const following = useFollowing(uid, actor);
+  const feed = useFeed(uid, defaultLocation, following, actor);
   const presence = usePresence(author);
   const autoPublish = useAutoPublish(author, feed.prepend);
   const compose = useCompose(author, defaultLocation, feed.prepend);
-  const comments = useComments(author, feed.changeCommentCount);
+  const comments = useComments(author, feed.changeCommentCount, feed.posts, actor);
   const report = useReport(uid);
   const search = useObserverSearch(uid, following);
   const { now } = presence;
+  const notifications = useNotificationsInbox(now);
 
   const observerView = (
     observer: (typeof presence.observers)[number],
@@ -89,6 +98,7 @@ export function useCommunityViewModel() {
     autoPublish,
     comments: { ...comments, items: commentItems },
     report,
+    notifications,
     search: {
       ...search,
       results: search.results.map(observerView),

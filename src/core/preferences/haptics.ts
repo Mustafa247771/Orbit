@@ -20,10 +20,6 @@ export function impactHaptic(strength: keyof typeof IMPACT): void {
   run(() => Haptics.impactAsync(IMPACT[strength]));
 }
 
-export function tapHaptic(): void {
-  impactHaptic("light");
-}
-
 export function successHaptic(): void {
   run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
 }

@@ -17,14 +17,17 @@ export type RequestOptions = RequestInit & { timeoutMs?: number };
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-// One deadline covers the request and reading the body: the body read is raced
-// against the abort too, because not every fetch implementation stops reading
-// a body when its signal aborts.
-async function request<T>(
+/**
+ * GETs (or sends `options`) and parses the JSON body. Throws RequestError.
+ *
+ * One deadline covers the request and reading the body: the body read is raced
+ * against the abort too, because not every fetch implementation stops reading
+ * a body when its signal aborts.
+ */
+export async function requestJson(
   url: string,
-  { timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...init }: RequestOptions,
-  read: (response: Response) => Promise<T>,
-): Promise<T> {
+  { timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...init }: RequestOptions = {},
+): Promise<unknown> {
   const controller = new AbortController();
   const timedOut = new Promise<never>((_, reject) => {
     controller.signal.addEventListener(
@@ -47,7 +50,13 @@ async function request<T>(
     if (!response.ok) {
       throw new RequestError("http", `The server answered HTTP ${response.status}.`, response.status);
     }
-    return await Promise.race([read(response), timedOut]);
+    const text = await Promise.race([response.text(), timedOut]);
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      // The server answered, but with something unusable: not a connection problem.
+      throw new RequestError("http", "The server sent an unreadable response.", response.status);
+    }
   } catch (failure) {
     if (failure instanceof RequestError && !signal?.aborted) throw failure;
     // The caller cancelled: their abort reason is theirs to handle.
@@ -58,22 +67,4 @@ async function request<T>(
     clearTimeout(timer);
     signal?.removeEventListener("abort", cancel);
   }
-}
-
-/** GETs (or sends `options`) and parses the JSON body. Throws RequestError. */
-export function requestJson(url: string, options: RequestOptions = {}): Promise<unknown> {
-  return request(url, options, async (response) => {
-    const text = await response.text();
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      // The server answered, but with something unusable: not a connection problem.
-      throw new RequestError("http", "The server sent an unreadable response.", response.status);
-    }
-  });
-}
-
-/** Like requestJson, but returns the body as text. Throws RequestError. */
-export function requestText(url: string, options: RequestOptions = {}): Promise<string> {
-  return request(url, options, (response) => response.text());
 }

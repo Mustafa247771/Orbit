@@ -18,6 +18,8 @@ import { Moon } from "../components/Moon";
 import { ObjectSearchSheet } from "../components/ObjectSearchSheet";
 import { OrbitPath } from "../components/OrbitPath";
 import { OrbitalViewPrompt } from "../components/OrbitalViewPrompt";
+import { QuickActions } from "../components/QuickActions";
+import { QuickSettingsSheet } from "../components/QuickSettingsSheet";
 import { SatelliteCloud } from "../components/SatelliteCloud";
 import { SatelliteDetailsSheet } from "../components/SatelliteDetailsSheet";
 import { ShootingStar } from "../components/ShootingStar";
@@ -187,6 +189,20 @@ export default function EarthScreen() {
           }}
         />
       )}
+
+      <QuickActions
+        hidden={vm.quickActionsHidden}
+        reduceMotion={vm.reduceMotion}
+        signedIn={vm.canAccessMenu}
+        onCamera={vm.openCamera}
+        onSettings={vm.openSettings}
+      />
+      <QuickSettingsSheet
+        visible={vm.settingsOpen}
+        showProfile={vm.canAccessMenu}
+        onClose={vm.closeSettings}
+        onOpenProfile={vm.openProfile}
+      />
 
       {vm.canAccessMenu ? (
         <MenuButton

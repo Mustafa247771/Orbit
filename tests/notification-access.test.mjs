@@ -24,9 +24,7 @@ export const scheduleNotificationAsync = async () => "id";`,
 );
 mockModule("react-native", "export const Platform = { OS: 'android' };");
 
-const { ensureNotificationPermission, requestNotificationAccess } = await import(
-  "../src/core/notifications/NotificationService.ts"
-);
+const { requestNotificationAccess } = await import("../src/core/notifications/NotificationService.ts");
 
 function reset(values) {
   Object.assign(state, { granted: false, canAskAgain: true, grantOnRequest: false, requests: 0 }, values);
@@ -53,5 +51,4 @@ test("a permission that cannot be asked again is blocked without prompting", asy
   reset({ canAskAgain: false });
   assert.deepEqual(await requestNotificationAccess(), { allowed: false, blocked: true });
   assert.equal(state.requests, 0);
-  assert.equal(await ensureNotificationPermission(), false);
 });

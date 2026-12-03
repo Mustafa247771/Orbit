@@ -28,6 +28,10 @@ export type NotificationSettings = {
   launchReminders: boolean;
   dailyPicture: boolean;
   badges: boolean;
+  /** Community alerts shown in the inbox, switched per type on this device. */
+  communityLikes: boolean;
+  communityComments: boolean;
+  communityFollows: boolean;
 };
 
 /** Settings that belong to a signed-in account. */
@@ -64,6 +68,9 @@ export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
     launchReminders: true,
     dailyPicture: true,
     badges: true,
+    communityLikes: true,
+    communityComments: true,
+    communityFollows: true,
   },
   sightingVisibility: "private",
 };

@@ -6,10 +6,11 @@ test("allowed hrefs map to their routes", () => {
   assert.equal(notificationTarget({ href: "/apod" }), "/apod");
   assert.equal(notificationTarget({ href: "/launches" }), "/launches");
   assert.equal(notificationTarget({ href: "/achievements" }), "/achievements");
+  assert.equal(notificationTarget({ href: "/community" }), "/community");
 });
 
 test("unknown or unsafe hrefs are ignored", () => {
-  for (const href of ["/profile", "/apod/", "https://evil.test", "", 5, null]) {
+  for (const href of ["/profile", "/apod/", "/community/", "https://evil.test", "", 5, null]) {
     assert.equal(notificationTarget({ href }), null);
   }
 });

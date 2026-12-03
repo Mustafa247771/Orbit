@@ -12,9 +12,6 @@ async function googleClient(): Promise<GoogleSDK> {
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
     throw googleError("google/native-build-required");
   }
-  if (Platform.OS !== "android" && Platform.OS !== "ios") {
-    throw googleError("google/mobile-only");
-  }
 
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
   if (!webClientId?.endsWith(".apps.googleusercontent.com")) {

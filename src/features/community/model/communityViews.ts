@@ -1,4 +1,5 @@
 import type { CommunityPost, Observer, PostComment } from "./communityTypes";
+import type { CommunityNotification } from "./notificationTypes";
 
 export const SCOPES = [
   { value: "global", label: "Global" },
@@ -15,6 +16,7 @@ export type PostView = CommunityPost & {
 };
 
 export type CommentView = PostComment & { ago: string; own: boolean };
+export type NotificationView = CommunityNotification & { text: string; ago: string };
 export type ObserverView = Observer & {
   online: boolean;
   own: boolean;

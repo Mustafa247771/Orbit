@@ -7,13 +7,13 @@ import {
 import colors from "@/theme/colors";
 import { Button } from "@/components/ui/Button";
 import { FormMessage } from "@/components/ui/FormMessage";
-import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { CommentsSheet } from "../components/CommentsSheet";
-import { CommunityEmblem } from "../components/CommunityEmblem";
+import { CommunityHeader } from "../components/CommunityHeader";
 import { ComposeSheet } from "../components/ComposeSheet";
 import { FeedStatus } from "../components/FeedStatus";
+import { NotificationsSheet } from "../components/NotificationsSheet";
 import { ObserverConstellation } from "../components/ObserverConstellation";
 import { ObserverSearchSheet } from "../components/ObserverSearchSheet";
 import { PostCard } from "../components/PostCard";
@@ -39,6 +39,7 @@ function Community() {
     autoPublish,
     comments,
     report,
+    notifications,
     search,
     navigation,
   } = useCommunityViewModel();
@@ -80,17 +81,12 @@ function Community() {
           }
           ListHeaderComponent={
             <View className="pb-6">
-              <ScreenHeader
-                tone="violet"
-                eyebrow="The shared sky"
-                title="Community."
+              <CommunityHeader
                 subtitle={presence.subtitle}
-                trailing={<CommunityEmblem />}
-                action={{
-                  icon: "search",
-                  label: "Search observers",
-                  onPress: search.open,
-                }}
+                signedIn={identity.signedIn}
+                unreadCount={notifications.unreadCount}
+                onSearch={search.open}
+                onOpenNotifications={notifications.open}
               />
               <ObserverConstellation
                 observers={presence.observers}
@@ -211,6 +207,16 @@ function Community() {
         onReason={report.setReason}
         onNote={report.setNote}
         onSubmit={report.submit}
+      />
+      <NotificationsSheet
+        visible={notifications.visible}
+        items={notifications.items}
+        loading={notifications.loading}
+        error={notifications.error}
+        onClose={notifications.close}
+        onMarkAllRead={notifications.markAllRead}
+        onClear={notifications.clear}
+        onClearAll={notifications.clearAll}
       />
       <ObserverSearchSheet
         visible={search.visible}

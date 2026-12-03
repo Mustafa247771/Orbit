@@ -9,6 +9,7 @@ import {
   signInMethod,
 } from "@/features/auth/model/AuthService";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
+import { deleteAllNotifications } from "@/features/community/model/FirestoreNotificationRepository";
 
 const CONFIRM_WORD = "DELETE";
 const DOCS_FAILED =
@@ -25,6 +26,14 @@ function currentMethod(): Method {
   } catch {
     return null;
   }
+}
+
+// The community inbox is an account document too; a failure keeps the account like any other.
+function inboxCleared(uid: string): Promise<boolean> {
+  return deleteAllNotifications(uid).then(
+    () => true,
+    () => false,
+  );
 }
 
 export function useDeleteAccountViewModel() {
@@ -90,9 +99,13 @@ export function useDeleteAccountViewModel() {
       if (method === "google" && !(await reauthenticateWithGoogle())) return;
 
       // Firestore rules need the user signed in, so the data goes first. If it
-      // cannot be removed, stop and keep the account so nothing is orphaned.
-      const removed = await deleteAccountDocs(user.uid);
-      if (removed.error) {
+      // cannot be removed, stop and keep the account so nothing is orphaned. The
+      // inbox goes first: it only holds other people's alerts, so losing it is
+      // harmless when a later step fails.
+      if (
+        !(await inboxCleared(user.uid)) ||
+        (await deleteAccountDocs(user.uid)).error
+      ) {
         setError(DOCS_FAILED);
         return;
       }

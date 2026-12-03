@@ -36,8 +36,8 @@ const TYPES_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_STALE_MS = 48 * 60 * 60 * 1000;
 const RETRY_DELAY_MS = 5 * 60_000;
 // CelesTrak refuses re-downloads (HTTP 403) until its next 2-hour update, so repeated
-// 403s from one address should not be hammered.
-const FORBIDDEN_RETRY_DELAY_MS = 30 * 60_000;
+// 403s from one address, or a server that keeps erroring, should not be hammered.
+const HTTP_RETRY_DELAY_MS = 30 * 60_000;
 
 const groups: Record<string, Group> = {};
 const objects: Record<string, SavedElements> = {};
@@ -154,7 +154,7 @@ const serverAnswered = (failure: unknown): failure is RequestError =>
 
 function retryDelay(failure: unknown) {
   if (!serverAnswered(failure)) return RETRY_DELAY_MS;
-  return failure.status === 403 ? FORBIDDEN_RETRY_DELAY_MS : Infinity;
+  return HTTP_RETRY_DELAY_MS;
 }
 
 async function update(retry: boolean): Promise<CatalogueSnapshot> {

@@ -5,6 +5,8 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { AppState } from "react-native";
 
+import { catalogueNotice } from "../model/catalogueNotice";
+
 const CACHE_CHECK_MS = 60_000;
 
 export function useCatalogue() {
@@ -80,13 +82,14 @@ export function useCatalogue() {
   );
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  const { card: error, statusSuffix } = catalogueNotice(data);
   const status = refreshing
     ? data.catalogue
       ? "Updating orbital data…"
       : "Loading orbital catalogue…"
     : data.catalogue
-      ? `CelesTrak · oldest collection downloaded ${timeAgo(data.catalogue.updatedAt, cacheClock)}`
+      ? `CelesTrak · oldest collection downloaded ${timeAgo(data.catalogue.updatedAt, cacheClock)}${statusSuffix}`
       : "Catalogue unavailable";
 
-  return { data, refreshing, retry, status };
+  return { data, error, refreshing, retry, status };
 }

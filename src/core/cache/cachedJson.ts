@@ -3,8 +3,6 @@ import { isRecord } from "@/core/validation/guards";
 
 import { cacheState } from "./cacheState";
 
-export { cacheState, type CacheState } from "./cacheState";
-
 export type CachedJsonOptions<T> = {
   /** Cache file name, unique per resource (include ids or rounded coordinates). */
   key: string;

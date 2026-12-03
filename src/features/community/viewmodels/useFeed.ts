@@ -7,6 +7,7 @@ import {
   matchesFeedScope,
   mergeFeedPosts,
 } from "../model/feedPolicy";
+import type { NotificationActor } from "../model/notificationTypes";
 import { useFeedActions } from "./useFeedActions";
 import { useFeedPages } from "./useFeedPages";
 
@@ -21,6 +22,7 @@ export function useFeed(
   uid: string | null,
   location: SavedLocation | null,
   following: Following,
+  actor: NotificationActor | null,
 ) {
   const [scope, setScope] = useState<FeedScope>("global");
   const followingIds = following.ids;
@@ -70,7 +72,7 @@ export function useFeed(
     },
     [setPosts],
   );
-  const actions = useFeedActions(uid, state.posts, setPosts, setError);
+  const actions = useFeedActions(uid, state.posts, setPosts, setError, actor);
 
   return {
     ...state,

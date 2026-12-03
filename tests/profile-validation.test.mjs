@@ -224,6 +224,34 @@ test("parseAccountProfile: invalid enums and flags fall back to defaults, valid 
   );
 });
 
+test("parseAccountProfile: community alert switches default on and keep saved values", () => {
+  const community = (notifications) =>
+    parseAccountProfile({ settings: { notifications } }).settings.notifications;
+  // Profiles saved before the community switches existed, and a missing document.
+  for (const notifications of [{ passAlerts: false, badges: false }, undefined, null]) {
+    const parsed = community(notifications);
+    assert.equal(parsed.communityLikes, true);
+    assert.equal(parsed.communityComments, true);
+    assert.equal(parsed.communityFollows, true);
+  }
+  assert.deepEqual(
+    {
+      communityLikes: DEFAULT_ACCOUNT_SETTINGS.notifications.communityLikes,
+      communityComments: DEFAULT_ACCOUNT_SETTINGS.notifications.communityComments,
+      communityFollows: DEFAULT_ACCOUNT_SETTINGS.notifications.communityFollows,
+    },
+    { communityLikes: true, communityComments: true, communityFollows: true },
+  );
+  const mixed = community({
+    communityLikes: false,
+    communityComments: "no",
+    communityFollows: false,
+  });
+  assert.equal(mixed.communityLikes, false);
+  assert.equal(mixed.communityComments, true);
+  assert.equal(mixed.communityFollows, false);
+});
+
 test("parseAccountProfile: invalid or duplicate-id locations are dropped", () => {
   const { locations } = parseAccountProfile({
     locations: [

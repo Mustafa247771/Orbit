@@ -29,7 +29,7 @@ export function failureMessage(label: string, error: unknown) {
     return `CelesTrak has no newer ${label} data yet. It updates every 2 hours, so the app will try again later.`;
 
   if (error instanceof RequestError && error.kind === "http")
-    return `CelesTrak could not update ${label} (HTTP ${error.status}). Automatic updates are paused. Please try again later.`;
+    return `CelesTrak could not update ${label} (HTTP ${error.status}). The app will try again later.`;
 
   if (error instanceof RequestError && error.kind === "timeout")
     return `The ${label} download timed out. Please try again later.`;

@@ -83,11 +83,6 @@ export async function requestNotificationAccess(): Promise<NotificationAccess> {
   return { allowed, blocked: !allowed && !permission.canAskAgain };
 }
 
-/** Prompts for permission when it can still be asked; resolves whether reminders may show. */
-export async function ensureNotificationPermission(): Promise<boolean> {
-  return (await requestNotificationAccess()).allowed;
-}
-
 export function enqueueNotificationUpdate(task: () => Promise<void>): Promise<void> {
   return enqueueByKey("notifications", task);
 }

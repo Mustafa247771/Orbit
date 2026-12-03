@@ -5,6 +5,7 @@ import colors from "@/theme/colors";
 
 const ICONS = {
   back: { ios: "chevron.left", android: "arrow_back" },
+  bell: { ios: "bell", android: "notifications" },
   eye: { ios: "eye", android: "visibility" },
   flame: { ios: "flame", android: "local_fire_department" },
   launch: { ios: "airplane.departure", android: "rocket_launch" },
@@ -42,6 +43,7 @@ const ICONS = {
   refresh: { ios: "arrow.clockwise", android: "refresh" },
   photo: { ios: "photo", android: "image" },
   location: { ios: "location", android: "location_on" },
+  settings: { ios: "gearshape", android: "settings" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 
 export type IconName = keyof typeof ICONS;

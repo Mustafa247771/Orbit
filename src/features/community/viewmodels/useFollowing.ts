@@ -1,5 +1,7 @@
 import { useAccountSet } from "@/core/storage/accountSet";
 import { parseFollowing } from "../model/following";
+import type { NotificationActor } from "../model/notificationTypes";
+import { notifyQuietly } from "../model/notifyQuietly";
 
 const OPTIONS = {
   parse: parseFollowing,
@@ -11,7 +13,7 @@ const OPTIONS = {
   },
 };
 
-export function useFollowing(uid: string | null) {
+export function useFollowing(uid: string | null, actor: NotificationActor | null) {
   const following = useAccountSet(uid, "following", OPTIONS);
 
   return {
@@ -19,7 +21,12 @@ export function useFollowing(uid: string | null) {
     ready: following.loaded,
     error: following.error,
     toggle: (otherUid: string) => {
-      if (otherUid !== uid) following.toggle(otherUid);
+      if (otherUid === uid) return;
+      const starting = !following.items.includes(otherUid);
+      // Only a change the list accepted is announced; unfollowing never is.
+      if (following.toggle(otherUid) && starting && actor) {
+        notifyQuietly(otherUid, { type: "follow", actor });
+      }
     },
     reload: following.retry,
   };
