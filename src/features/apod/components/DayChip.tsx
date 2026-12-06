@@ -1,16 +1,15 @@
 import { Pressable, Text } from "react-native";
 
+import type { DayView } from "../viewmodels/apodViews";
+
 export type DayChipProps = {
-  date: string;
-  today: string;
-  selected: boolean;
-  disabled?: boolean;
+  day: DayView;
   onPress: () => void;
 };
 
 /** One day number in the week strip and the calendar; two digits always stay on one line. */
-export function DayChip({ date, today, selected, disabled = false, onPress }: DayChipProps) {
-  const isToday = date === today;
+export function DayChip({ day, onPress }: DayChipProps) {
+  const { date, label, isToday, selected, disabled } = day;
   const fill = isToday ? "bg-gold" : "bg-cyan";
   const ink = isToday ? "text-gold" : "text-cyan";
   return (
@@ -26,7 +25,7 @@ export function DayChip({ date, today, selected, disabled = false, onPress }: Da
         numberOfLines={1}
         className={`text-[15px] font-semibold ${selected ? "text-space" : ink}`}
       >
-        {`${Number(date.slice(8))}`}
+        {label}
       </Text>
     </Pressable>
   );

@@ -15,6 +15,14 @@ test("unknown or unsafe hrefs are ignored", () => {
   }
 });
 
+test("a launch reminder opens that launch, and only a launch id is accepted", () => {
+  const link = "/launches?id=0f2a9c1e-1b2c-4d3e-8f90-123456789abc";
+  assert.equal(notificationTarget({ href: link }), link);
+  for (const href of ["/launches?id=", "/launches?id=abc", `${link}&next=/profile`, `${link}/`]) {
+    assert.equal(notificationTarget({ href }), null);
+  }
+});
+
 test("missing or garbage data is ignored", () => {
   for (const bad of [undefined, null, "/apod", 7, [], {}, { url: "/apod" }]) {
     assert.equal(notificationTarget(bad), null);

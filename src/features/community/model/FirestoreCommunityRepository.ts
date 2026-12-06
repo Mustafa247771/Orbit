@@ -2,24 +2,22 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
-  deleteDoc,
+  collectionGroup,
   doc,
   documentId,
   getCountFromServer,
   getDoc,
   getDocs,
+  getDocsFromServer,
   increment,
   limit,
   orderBy,
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   startAfter,
   Timestamp,
-  updateDoc,
   where,
-  writeBatch,
   type DocumentSnapshot,
   type QueryConstraint,
 } from "firebase/firestore";
@@ -43,7 +41,12 @@ import {
   makePost,
   todayStart,
 } from "./feedPaging";
+import { errorCode } from "@/core/errors/errorCode";
 import { getDb } from "@/core/firebase/firestore";
+
+// Reads ask the server: offline, a cache read answers "nothing here" instead of failing.
+// Writes use transactions: offline, a transaction fails, while a plain write stays
+// queued and its promise never answers.
 
 const COMMENT_LIMIT = 100;
 const SEARCH_LIMIT = 20;
@@ -151,7 +154,7 @@ export async function listPosts(
             ...constraints,
           ),
         );
-  const snapshots = await Promise.all(queries.map((item) => getDocs(item)));
+  const snapshots = await Promise.all(queries.map((item) => getDocsFromServer(item)));
   const merged = new Map<string, CommunityPost>();
   for (const snapshot of snapshots) {
     for (const item of snapshot.docs) merged.set(item.id, readPost(item));
@@ -184,7 +187,16 @@ export async function createPost(
       createdAt: serverTimestamp(),
     });
   });
-  return readPost(await getDoc(doc(db, "posts", postId)));
+  try {
+    return await getPost(postId);
+  } catch {
+    // Saved already: a failed read-back must not invite a second post.
+    return { ...post, id: postId };
+  }
+}
+
+export async function getPost(postId: string): Promise<CommunityPost> {
+  return readPost(await getDoc(doc(getDb(), "posts", postId)));
 }
 
 export async function deletePost(postId: string): Promise<void> {
@@ -192,16 +204,18 @@ export async function deletePost(postId: string): Promise<void> {
   const post = doc(db, "posts", postId);
   // Delete the post first: rules let anyone sweep the comments of a missing post,
   // whereas deleting them one by one under a live post must also lower commentCount.
-  await deleteDoc(post);
+  await runTransaction(db, async (transaction) => {
+    transaction.delete(post);
+  });
   try {
     while (true) {
       const comments = await getDocs(
         query(collection(post, "comments"), limit(400)),
       );
       if (comments.empty) return;
-      const batch = writeBatch(db);
-      for (const comment of comments.docs) batch.delete(comment.ref);
-      await batch.commit();
+      await runTransaction(db, async (transaction) => {
+        for (const comment of comments.docs) transaction.delete(comment.ref);
+      });
       if (comments.size < 400) return;
     }
   } catch {
@@ -216,13 +230,16 @@ export function setEngagement(
   uid: string,
   on: boolean,
 ): Promise<void> {
-  return updateDoc(doc(getDb(), "posts", postId), {
-    [field]: on ? arrayUnion(uid) : arrayRemove(uid),
+  const db = getDb();
+  return runTransaction(db, async (transaction) => {
+    transaction.update(doc(db, "posts", postId), {
+      [field]: on ? arrayUnion(uid) : arrayRemove(uid),
+    });
   });
 }
 
 export async function listComments(postId: string): Promise<PostComment[]> {
-  const snapshot = await getDocs(
+  const snapshot = await getDocsFromServer(
     query(
       collection(getDb(), "posts", postId, "comments"),
       orderBy("createdAt", "desc"),
@@ -242,18 +259,24 @@ export async function addComment(
   const db = getDb();
   const post = doc(db, "posts", postId);
   const comment = doc(collection(post, "comments"));
-  const batch = writeBatch(db);
-  batch.set(comment, {
-    postId,
-    author,
-    authorUid: author.uid,
-    text: text.trim(),
-    createdAt: serverTimestamp(),
+  const body = text.trim();
+  await runTransaction(db, async (transaction) => {
+    transaction.set(comment, {
+      postId,
+      author,
+      authorUid: author.uid,
+      text: body,
+      createdAt: serverTimestamp(),
+    });
+    // Rules require commentCount to rise by exactly one in the same commit.
+    transaction.update(post, { commentCount: increment(1), lastCommentId: comment.id });
   });
-  // Rules require commentCount to rise by exactly one in the same commit.
-  batch.update(post, { commentCount: increment(1), lastCommentId: comment.id });
-  await batch.commit();
-  return readComment(await getDoc(comment));
+  try {
+    return readComment(await getDoc(comment));
+  } catch {
+    // Sent already: a failed read-back must not invite a second comment.
+    return { id: comment.id, postId, author, text: body, createdAt: Date.now() };
+  }
 }
 
 export async function deleteComment(
@@ -263,15 +286,17 @@ export async function deleteComment(
   const db = getDb();
   const post = doc(db, "posts", postId);
   const comment = doc(collection(post, "comments"), commentId);
-  if (!(await getDoc(comment)).exists()) return;
-  // Rules require commentCount to drop by exactly one in the same commit.
-  const batch = writeBatch(db);
-  batch.delete(comment);
-  batch.update(post, {
-    commentCount: increment(-1),
-    lastDeletedCommentId: commentId,
+  await runTransaction(db, async (transaction) => {
+    if (!(await transaction.get(comment)).exists()) return;
+    const parent = await transaction.get(post);
+    transaction.delete(comment);
+    if (!parent.exists()) return;
+    // Rules require commentCount to drop by exactly one in the same commit.
+    transaction.update(post, {
+      commentCount: increment(-1),
+      lastDeletedCommentId: commentId,
+    });
   });
-  await batch.commit();
 }
 
 export async function report(
@@ -308,7 +333,7 @@ export async function recentObservers(
   const size = Math.max(0, Math.floor(count));
   const [observers, active] = await Promise.all([
     size > 0
-      ? getDocs(query(users, orderBy("lastActiveAt", "desc"), limit(size)))
+      ? getDocsFromServer(query(users, orderBy("lastActiveAt", "desc"), limit(size)))
       : null,
     getCountFromServer(
       query(
@@ -326,7 +351,7 @@ export async function recentObservers(
 export async function searchObservers(search: string): Promise<Observer[]> {
   const prefix = search.trim().toLowerCase();
   if (!prefix) return [];
-  const snapshot = await getDocs(
+  const snapshot = await getDocsFromServer(
     query(
       collection(getDb(), "users"),
       orderBy("nameLower"),
@@ -357,9 +382,40 @@ export async function touchPresence(observer: Observer): Promise<void> {
     return;
   }
   // Rules require lastActiveAt to equal the server time of this write.
-  await setDoc(doc(getDb(), "users", observer.uid), {
-    ...fields,
-    lastActiveAt: serverTimestamp(),
+  const db = getDb();
+  await runTransaction(db, async (transaction) => {
+    transaction.set(doc(db, "users", observer.uid), {
+      ...fields,
+      lastActiveAt: serverTimestamp(),
+    });
   });
   lastPresence = { uid: observer.uid, key, at: now };
+}
+
+// Setup the Firebase console may still owe: the comments rule and index for account removal.
+const SETUP_CODES = ["failed-precondition", "permission-denied"];
+
+/** Deletes the observer's posts, comments and public entry, before the account goes. */
+export async function removeCommunityData(uid: string): Promise<void> {
+  const db = getDb();
+  const posts = await getDocsFromServer(
+    query(collection(db, "posts"), where("authorUid", "==", uid)),
+  );
+  for (const post of posts.docs) await deletePost(post.id);
+  try {
+    const comments = await getDocsFromServer(
+      query(collectionGroup(db, "comments"), where("authorUid", "==", uid)),
+    );
+    for (const comment of comments.docs) {
+      const postId = comment.ref.parent.parent?.id;
+      if (postId) await deleteComment(postId, comment.id);
+    }
+  } catch (failure) {
+    // Account deletion must not depend on that setup; any other failure stops it.
+    if (!SETUP_CODES.includes(errorCode(failure, "firestore"))) throw failure;
+  }
+  await runTransaction(db, async (transaction) => {
+    transaction.delete(doc(db, "users", uid));
+  });
+  lastPresence = null;
 }

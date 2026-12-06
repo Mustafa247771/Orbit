@@ -4,8 +4,7 @@ import { OrbitControls } from "@react-three/drei/native";
 import { Canvas } from "@react-three/fiber/native";
 import { Suspense } from "react";
 import { View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "@/components/ui/Button";
+import { QuickShortcuts } from "@/features/shortcuts/components/QuickShortcuts";
 import { CameraRig } from "../components/CameraRig";
 import { CAMERA_FOV, START_DISTANCE } from "../components/cameraSettings";
 import { CatalogueModePicker } from "../components/CatalogueModePicker";
@@ -13,13 +12,12 @@ import { ConstellationMenu } from "../components/ConstellationMenu";
 import { Earth } from "../components/Earth";
 import { FocusedSatellite } from "../components/FocusedSatellite";
 import { GlobeHeader } from "../components/GlobeHeader";
+import { GuestLoginButton } from "../components/GuestLoginButton";
 import { MenuButton } from "../components/MenuButton";
 import { Moon } from "../components/Moon";
 import { ObjectSearchSheet } from "../components/ObjectSearchSheet";
 import { OrbitPath } from "../components/OrbitPath";
 import { OrbitalViewPrompt } from "../components/OrbitalViewPrompt";
-import { QuickActions } from "../components/QuickActions";
-import { QuickSettingsSheet } from "../components/QuickSettingsSheet";
 import { SatelliteCloud } from "../components/SatelliteCloud";
 import { SatelliteDetailsSheet } from "../components/SatelliteDetailsSheet";
 import { ShootingStar } from "../components/ShootingStar";
@@ -71,14 +69,16 @@ export default function EarthScreen() {
 
         <CameraRig
           selectedId={vm.selectedId}
-          orbitCatalogue={vm.orbitCatalogue}
-          getDate={vm.getDate}
+          getSatellitePosition={vm.getSatellitePosition}
           menuOpen={vm.menuOpen}
           reduceMotion={vm.reduceMotion}
         />
 
         <Suspense fallback={null}>
-          <SolarSystem getDate={vm.getDate} />
+          <SolarSystem
+            bodies={vm.skyBodies}
+            getBodyState={vm.getSolarBodyState}
+          />
         </Suspense>
 
         <Suspense fallback={null}>
@@ -86,9 +86,9 @@ export default function EarthScreen() {
             getSunDirection={vm.getSunDirection}
             getEarthRotation={vm.getEarthRotation}
           >
-            {vm.userLocation && (
+            {vm.userMarker && (
               <UserLocationMarker
-                coordinates={vm.userLocation}
+                position={vm.userMarker}
                 reduceMotion={vm.reduceMotion}
               />
             )}
@@ -100,33 +100,38 @@ export default function EarthScreen() {
 
           <SatelliteCloud
             satellites={vm.satellites}
-            hiddenId={vm.selected?.kind === "payload" ? vm.selectedId : null}
+            hiddenId={vm.focusedPayload?.id ?? null}
             getDate={vm.getDate}
             getState={vm.getSatelliteState}
             onSelect={vm.selectSatellite}
           />
         </Suspense>
 
-        {vm.selected?.kind === "payload" && (
+        {vm.focusedPayload && (
           <Suspense fallback={null}>
             <FocusedSatellite
-              key={vm.selected.id}
-              id={vm.selected.id}
-              family={vm.selected.family}
-              orbitCatalogue={vm.orbitCatalogue}
-              getDate={vm.getDate}
-              getSunDirection={vm.getSunDirection}
+              key={vm.focusedPayload.id}
+              id={vm.focusedPayload.id}
+              family={vm.focusedPayload.family}
+              getFocusedState={vm.getFocusedState}
             />
           </Suspense>
         )}
       </Canvas>
 
       {vm.canAccessMenu && (
-        <ConstellationMenu open={vm.menuOpen} reduceMotion={vm.reduceMotion} />
+        <ConstellationMenu
+          open={vm.menuOpen}
+          reduceMotion={vm.reduceMotion}
+          stars={vm.menuStars}
+          lines={vm.menuLines}
+          onOpenStar={vm.openMenuItem}
+        />
       )}
 
       <GlobeHeader
         reduceMotion={vm.reduceMotion}
+        time={vm.utcTime}
         menuOpen={vm.menuOpen}
         trackedCount={vm.trackedIds.size}
         objectCount={vm.satellites.length}
@@ -139,6 +144,7 @@ export default function EarthScreen() {
           <>
             <CatalogueModePicker
               mode={vm.catalogueMode}
+              options={vm.modeOptions}
               saving={vm.savingTracking}
               loaded={vm.preferencesLoaded}
               error={vm.preferenceError}
@@ -152,6 +158,7 @@ export default function EarthScreen() {
             />
             <OrbitalViewPrompt
               visible={vm.preferencesLoaded && vm.catalogueMode === null}
+              options={vm.modeOptions}
               saving={vm.savingTracking}
               error={vm.preferenceError}
               onChangeMode={vm.changeMode}
@@ -190,18 +197,10 @@ export default function EarthScreen() {
         />
       )}
 
-      <QuickActions
+      {/* The globe lines these up with its own centre control, so the root host skips it. */}
+      <QuickShortcuts
         hidden={vm.quickActionsHidden}
-        reduceMotion={vm.reduceMotion}
-        signedIn={vm.canAccessMenu}
-        onCamera={vm.openCamera}
-        onSettings={vm.openSettings}
-      />
-      <QuickSettingsSheet
-        visible={vm.settingsOpen}
-        showProfile={vm.canAccessMenu}
-        onClose={vm.closeSettings}
-        onOpenProfile={vm.openProfile}
+        level={vm.canAccessMenu ? "menu" : "login"}
       />
 
       {vm.canAccessMenu ? (
@@ -212,20 +211,7 @@ export default function EarthScreen() {
           onPress={vm.toggleMenu}
         />
       ) : vm.selected === null ? (
-        <SafeAreaView
-          edges={["bottom"]}
-          pointerEvents="box-none"
-          className="absolute inset-x-0 bottom-0 items-center"
-        >
-          <Button
-            label="Log in"
-            icon="lock"
-            variant="outline"
-            tone="cyan"
-            onPress={vm.openLogin}
-            className="mb-4"
-          />
-        </SafeAreaView>
+        <GuestLoginButton onPress={vm.openLogin} />
       ) : null}
     </View>
   );

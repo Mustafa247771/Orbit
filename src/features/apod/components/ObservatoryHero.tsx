@@ -10,12 +10,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { Tag } from "@/components/ui/Tag";
 import { useApodImageViewModel } from "../viewmodels/useApodImageViewModel";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import colors from "@/theme/colors";
-import type { ApodEntry } from "../model/Apod";
+import type { HeroView } from "../viewmodels/apodViews";
 
 export type ObservatoryHeroProps = {
-  entry: ApodEntry | null;
+  picture: HeroView | null;
   loading?: boolean;
   source: "live" | "offline";
   saved: boolean;
@@ -64,7 +64,7 @@ function LensImage({ uri, title }: { uri: string | null; title: string }) {
 }
 
 export function ObservatoryHero({
-  entry,
+  picture,
   loading = false,
   source,
   saved,
@@ -74,10 +74,6 @@ export function ObservatoryHero({
   onToggleFavorite,
   onShare,
 }: ObservatoryHeroProps) {
-  const uri =
-    entry?.kind === "image"
-      ? (entry.imageUrl ?? entry.hdUrl)
-      : (entry?.thumbnailUrl ?? entry?.imageUrl ?? null);
   return (
     <View className="mt-3 overflow-hidden">
       <View className="mx-2 aspect-square">
@@ -89,11 +85,11 @@ export function ObservatoryHero({
           >
             <Skeleton width="80%" height={180} radius={90} />
           </View>
-        ) : entry ? (
+        ) : picture ? (
           <LensImage
-            key={`${entry.date}-${uri}`}
-            uri={uri}
-            title={entry.title}
+            key={picture.key}
+            uri={picture.imageUri}
+            title={picture.title}
           />
         ) : null}
         <View
@@ -134,13 +130,11 @@ export function ObservatoryHero({
             </G>
           </Svg>
         </View>
-        {!loading &&
-        entry?.kind === "image" &&
-        (entry.imageUrl || entry.hdUrl) ? (
+        {!loading && picture?.canExpand ? (
           <View className="absolute bottom-[12%] right-[11%]">
             <IconButton
               icon="expand"
-              label={`Expand ${entry.title}`}
+              label={`Expand ${picture.title}`}
               onPress={onExpand}
             />
           </View>
@@ -148,7 +142,7 @@ export function ObservatoryHero({
       </View>
       {loading ? (
         <StateMessage loading message="Loading NASA discovery…" />
-      ) : entry ? (
+      ) : picture ? (
         <View className="items-center gap-3 px-6">
           <Label tone="cyan">NASA · Astronomy picture of the day</Label>
           <Text
@@ -156,15 +150,17 @@ export function ObservatoryHero({
             numberOfLines={3}
             className="text-center font-display text-[36px] leading-[40px] tracking-[-1px] text-ink"
           >
-            {entry.title}
+            {picture.title}
           </Text>
-          <Text className="text-center text-xs leading-5 text-haze">{`${entry.date} · ${entry.copyright ?? "NASA / APOD"}`}</Text>
+          <Text className="text-center text-xs leading-5 text-haze">
+            {picture.byline}
+          </Text>
           <Tag
             label={source === "offline" ? "Saved offline" : "Live"}
             tone={source === "offline" ? "gold" : "cyan"}
             dot
           />
-          {entry.kind === "video" ? (
+          {picture.isVideo ? (
             <Button
               label="Watch video"
               icon="open"
@@ -176,7 +172,7 @@ export function ObservatoryHero({
           <View className="mt-2 flex-row flex-wrap items-center justify-center gap-3">
             <Button
               label={saved ? "Saved" : "Favourite"}
-              accessibilityLabel={`${saved ? "Remove from" : "Add to"} favourites: ${entry.title}`}
+              accessibilityLabel={`${saved ? "Remove from" : "Add to"} favourites: ${picture.title}`}
               icon={saved ? "bookmarkFilled" : "bookmark"}
               loading={busy}
               tone="cyan"
@@ -184,7 +180,7 @@ export function ObservatoryHero({
             />
             <IconButton
               icon="share"
-              label={`Share ${entry.title}`}
+              label={`Share ${picture.title}`}
               onPress={onShare}
             />
           </View>

@@ -5,15 +5,13 @@ import { ProgressRing } from "@/components/ui/ProgressRing";
 import { Stat } from "@/components/ui/Stat";
 import { Label } from "@/components/ui/Label";
 import colors from "@/theme/colors";
-import type { Rank } from "../model/Achievement";
+import type { RankView } from "../viewmodels/useAchievementsViewModel";
 
 type RankCardProps = {
-  rank: Rank;
+  rank: RankView;
   progress: number;
   stats: { label: string; value: string }[];
 };
-
-const grouped = (value: number) => value.toLocaleString("en-US");
 
 export function RankCard({ rank, progress, stats }: RankCardProps) {
   return (
@@ -35,15 +33,9 @@ export function RankCard({ rank, progress, stats }: RankCardProps) {
           <Text className="font-display text-[28px] leading-[30px] text-ink">
             {rank.title}
           </Text>
-          <Label>
-            {rank.nextTitle
-              ? `${grouped(rank.xp)} / ${grouped(rank.nextXp)} XP`
-              : `${grouped(rank.xp)} XP`}
-          </Label>
+          <Label>{rank.xpLabel}</Label>
           <Text className="text-[13px] leading-[18px] text-muted">
-            {rank.nextTitle
-              ? `${grouped(rank.nextXp - rank.xp)} XP to ${rank.nextTitle}`
-              : "You reached the highest rank."}
+            {rank.hint}
           </Text>
         </View>
       </View>

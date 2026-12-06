@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Share } from "react-native";
 
@@ -10,10 +11,19 @@ export type BadgeView = Badge & {
   state: BadgeState;
   percent: number;
   stateLabel: string;
+  details: { label: string; value: string }[];
 };
+export type RankView = { level: string; title: string; xpLabel: string; hint: string };
+
+const grouped = (value: number) => value.toLocaleString("en-US");
 
 function toView(badge: Badge): BadgeView {
   const percent = Math.min(1, badge.progress / badge.goal);
+  const details = [
+    { label: "Progress", value: `${badge.progress} / ${badge.goal}` },
+    { label: "Reward", value: `+${badge.xp} XP` },
+    { label: "Tier", value: badge.tier === "gold" ? "Gold" : "Silver" },
+  ];
   if (badge.earnedAt) {
     const date = formatDate(badge.earnedAt);
     return {
@@ -21,6 +31,7 @@ function toView(badge: Badge): BadgeView {
       state: "earned",
       percent,
       stateLabel: `Unlocked · ${date}`,
+      details,
     };
   }
   if (badge.progress > 0) {
@@ -29,14 +40,22 @@ function toView(badge: Badge): BadgeView {
       state: "progress",
       percent,
       stateLabel: `In progress · ${badge.progress} of ${badge.goal}`,
+      details,
     };
   }
-  return { ...badge, state: "locked", percent, stateLabel: "Locked" };
+  return { ...badge, state: "locked", percent, stateLabel: "Locked", details };
 }
 
 export function useAchievementsViewModel() {
   const achievements = useAchievements();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Opening the screen shows current numbers instead of waiting out the throttle.
+  const { refresh } = achievements;
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+    }, [refresh]),
+  );
 
   const badges = useMemo(
     () => achievements.badges.map(toView),
@@ -54,6 +73,16 @@ export function useAchievementsViewModel() {
   const rankSpan = rank.nextXp - rank.startXp;
   const rankProgress =
     rankSpan > 0 ? Math.min(1, (rank.xp - rank.startXp) / rankSpan) : 1;
+  const rankView: RankView = {
+    level: String(rank.level),
+    title: rank.title,
+    xpLabel: rank.nextTitle
+      ? `${grouped(rank.xp)} / ${grouped(rank.nextXp)} XP`
+      : `${grouped(rank.xp)} XP`,
+    hint: rank.nextTitle
+      ? `${grouped(rank.nextXp - rank.xp)} XP to ${rank.nextTitle}`
+      : "You reached the highest rank.",
+  };
 
   const shareBadge = useCallback((badge: BadgeView) => {
     Share.share({ message: `I earned the ${badge.title} badge on Orbit.` });
@@ -69,7 +98,8 @@ export function useAchievementsViewModel() {
     loading: achievements.loading,
     error: achievements.error,
     retry: achievements.refresh,
-    rank,
+    warning: achievements.warning,
+    rank: rankView,
     rankProgress,
     stats: [
       { label: "Sightings", value: String(stats.sightings) },

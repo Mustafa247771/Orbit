@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { router } from "expo-router";
 
 import { Button } from "@/components/ui/Button";
+import { CategoryChips } from "@/components/ui/CategoryChips";
 import { Footnote } from "@/components/ui/Footnote";
 import { Label } from "@/components/ui/Label";
 import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
@@ -22,7 +23,7 @@ export default function PassesScreen() {
     <StarryScreen refresh={{ refreshing: vm.loading, onRefresh: vm.refresh }}>
       <ScreenHeader
         tone="cyan"
-        eyebrow={`${vm.noradId === 25544 ? "ISS" : "Satellite"} · NORAD ${vm.noradId}`}
+        eyebrow={`${vm.satelliteName} · NORAD ${vm.noradId}`}
         title={"Your sky,\ntonight."}
       >
         <Button
@@ -33,6 +34,17 @@ export default function PassesScreen() {
           onPress={vm.nextLocation}
         />
       </ScreenHeader>
+      {vm.satellites.length > 1 ? (
+        <CategoryChips
+          categories={vm.satellites}
+          value={vm.selectedSatellite}
+          onChange={vm.selectSatellite}
+        />
+      ) : (
+        <Label className="mx-5 mt-3">
+          Track satellites on the globe to see their passes here.
+        </Label>
+      )}
 
       {vm.locationMessage ? (
         <Label tone="gold" className="mx-5 mt-3">
@@ -72,6 +84,7 @@ export default function PassesScreen() {
       ) : vm.nextPass && vm.next ? (
         <NextPassCard
           pass={vm.nextPass}
+          name={vm.satelliteName}
           secondsLeft={vm.secondsLeft}
           onPress={() => vm.next && vm.openPass(vm.next)}
         />
@@ -84,6 +97,7 @@ export default function PassesScreen() {
       <PassReminder
         enabled={vm.reminder}
         leadTime={vm.leadTime}
+        subject={vm.reminderSubject}
         onToggle={vm.setReminder}
         onLeadTimeChange={vm.setLeadTime}
       />
@@ -94,7 +108,7 @@ export default function PassesScreen() {
       ) : null}
       <OpenSettingsButton blocked={vm.reminderBlocked} className="mx-5 mt-3" />
       <Footnote>
-        Reminders are available for optically visible ISS passes.
+        {`Reminders are available for optically visible ${vm.reminderSubject} passes.`}
       </Footnote>
 
       <View className="mx-5 mt-8">
@@ -125,7 +139,7 @@ export default function PassesScreen() {
       </View>
 
       <PassDetailsSheet
-        pass={vm.selectedPass}
+        details={vm.selectedDetails}
         onClose={vm.closePass}
         onSkyFinder={() => {
           vm.closePass();

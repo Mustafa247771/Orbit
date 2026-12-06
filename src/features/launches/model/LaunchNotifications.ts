@@ -26,7 +26,9 @@ export function launchReminders(
   leadMinutes: number,
   now = Date.now(),
 ): Reminder[] {
+  // Only a time confirmed to the minute can honestly say "in N minutes".
   return launches
+    .filter((launch) => launch.precision === "exact")
     .map((launch) => ({ launch, at: Date.parse(launch.net) - leadMinutes * 60_000 }))
     .filter(({ at }) => at > now)
     .sort((a, b) => a.at - b.at)
@@ -36,7 +38,7 @@ export function launchReminders(
       at: new Date(at),
       title: "Upcoming launch",
       body: `${launch.name || launch.mission} launches in ${leadMinutes} minutes.`,
-      href: "/launches",
+      href: `/launches?id=${launch.id}`,
     }));
 }
 

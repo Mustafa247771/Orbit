@@ -1,9 +1,10 @@
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 
 import { Card } from "@/components/ui/Card";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { StarryScreen } from "@/components/ui/StarryScreen";
+import { StateMessage } from "@/components/ui/StateMessage";
 import { StatRow } from "@/components/ui/StatRow";
 import colors from "@/theme/colors";
 import { AccountActions } from "../components/AccountActions";
@@ -15,10 +16,77 @@ import { ManageLocationsSheet } from "../components/ManageLocationsSheet";
 import { NotificationsSection } from "../components/NotificationsSection";
 import { ObservatorySection } from "../components/ObservatorySection";
 import { ProfileHero } from "../components/ProfileHero";
+import { SightingsSection } from "../components/SightingsSection";
 import { useProfileViewModel } from "../viewmodels/useProfileViewModel";
 
 export default function ProfileScreen() {
   const vm = useProfileViewModel();
+
+  function askForPhoto() {
+    Alert.alert("Profile photo", undefined, [
+      { text: "Take photo", onPress: vm.avatar.takePhoto },
+      { text: "Choose from library", onPress: vm.avatar.choosePhoto },
+      ...(vm.avatar.canRemove
+        ? [
+            {
+              text: "Remove photo",
+              style: "destructive" as const,
+              onPress: vm.avatar.removePhoto,
+            },
+          ]
+        : []),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  }
+
+  function confirmDeletePlace(id: string) {
+    const question = vm.manageLocations.askDelete(id);
+    if (!question) return;
+    Alert.alert(question.title, question.message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void question.confirm() },
+    ]);
+  }
+
+  function settingsSections() {
+    if (vm.loading) {
+      return (
+        <View className="mt-10 items-center">
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      );
+    }
+    return (
+      <>
+        {vm.loadError ? (
+          <StateMessage
+            title="Could not load your profile"
+            message={vm.loadError}
+            onRetry={vm.reload}
+          />
+        ) : (
+          <>
+            <ObservatorySection
+              places={vm.locationManager.places}
+              limitText={vm.locationManager.limitText}
+              canAdd={vm.locationManager.canAdd}
+              error={vm.locationManager.error}
+              onManage={vm.manageLocations.open}
+              onAdd={vm.locationManager.openAdd}
+            />
+            <NotificationsSection {...vm.notifications} />
+            <SightingsSection
+              visibility={vm.sightings.visibility}
+              options={vm.sightings.options}
+              onChange={vm.sightings.change}
+            />
+          </>
+        )}
+        {/* Saved on the phone, so it works without the account. */}
+        <AppSection />
+      </>
+    );
+  }
 
   return (
     <StarryScreen>
@@ -36,7 +104,7 @@ export default function ProfileScreen() {
         photoBusy={vm.avatar.busy}
         photoError={vm.avatar.error}
         photoErrorBlocked={vm.avatar.errorBlocked}
-        onChangePhoto={vm.avatar.changePhoto}
+        onChangePhoto={askForPhoto}
       />
 
       <Card className="mx-5 mt-6 px-2">
@@ -47,35 +115,10 @@ export default function ProfileScreen() {
         {vm.storageError}
       </FormMessage>
       <FormMessage tone="gold" className="mx-5 mt-4 text-center">
-        {vm.storageError ? null : vm.storageNotice}
+        {vm.storageNotice}
       </FormMessage>
 
-      {vm.loading ? (
-        <View className="mt-10 items-center">
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      ) : (
-        <>
-          <ObservatorySection
-            locations={vm.locationManager.locations}
-            canAdd={vm.locationManager.canAdd}
-            error={vm.locationManager.error}
-            onManage={vm.manageLocations.open}
-            onAdd={vm.locationManager.openAdd}
-          />
-          <NotificationsSection
-            settings={vm.notifications.settings}
-            onToggle={vm.notifications.toggle}
-            error={vm.notifications.error}
-            errorBlocked={vm.notifications.errorBlocked}
-            leadMinutes={vm.settings.leadMinutes}
-            onChangeLeadTime={vm.changeLeadTime}
-            observationMode={vm.settings.observationMode}
-            onChangeObservationMode={vm.changeObservationMode}
-          />
-          <AppSection />
-        </>
-      )}
+      {settingsSections()}
       <AccountActions
         version={vm.version}
         onSignOut={() => {
@@ -87,6 +130,7 @@ export default function ProfileScreen() {
       />
       <EditProfileSheet
         visible={vm.edit.visible}
+        nameMax={vm.edit.nameMax}
         name={vm.edit.name}
         email={vm.edit.email}
         fieldError={vm.edit.fieldError}
@@ -97,12 +141,13 @@ export default function ProfileScreen() {
         onClose={vm.edit.close}
       />
       <AddLocationSheet {...vm.locationManager.sheet} />
-      <ManageLocationsSheet {...vm.manageLocations.sheet} />
+      <ManageLocationsSheet {...vm.manageLocations.sheet} onDelete={confirmDeletePlace} />
       <DeleteAccountSheet
         visible={vm.deleteAccount.visible}
         method={vm.deleteAccount.method}
         confirmText={vm.deleteAccount.confirmText}
         password={vm.deleteAccount.password}
+        confirmWord={vm.deleteAccount.confirmWord}
         confirmTextError={vm.deleteAccount.fieldErrors.confirmText}
         passwordError={vm.deleteAccount.fieldErrors.password}
         busy={vm.deleteAccount.busy}

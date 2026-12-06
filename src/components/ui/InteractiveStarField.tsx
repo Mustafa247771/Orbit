@@ -1,5 +1,5 @@
 import { quietPixelStorei } from "@/components/three/expoGl";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import { Canvas, useFrame, useThree } from "@react-three/fiber/native";
 import { useIsFocused } from "expo-router";
 import { MutableRefObject, useMemo, useRef } from "react";

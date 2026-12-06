@@ -10,6 +10,7 @@ import type {
 import {
   addComment,
   deleteComment,
+  getPost,
   listComments,
 } from "../model/FirestoreCommunityRepository";
 import type { NotificationActor } from "../model/notificationTypes";
@@ -20,8 +21,8 @@ type Thread = {
   items: PostComment[];
   loading: boolean;
   error: string | null;
-  // Whom a new comment alerts; null when the post is not in the feed.
-  owner: { uid: string; objectName: string } | null;
+  // Null while a post opened from outside the feed is still being fetched.
+  post: CommunityPost | null;
 };
 
 export function useComments(
@@ -41,26 +42,24 @@ export function useComments(
       current?.postId === postId ? { ...current, ...change(current) } : current,
     );
 
-  const open = (postId: string) => {
-    if (busy) return;
-    const post = posts.find((item) => item.id === postId);
-    setThread({
-      postId,
-      items: [],
-      loading: true,
-      error: null,
-      owner: post ? { uid: post.author.uid, objectName: post.objectName } : null,
-    });
-    setText("");
-    setInputError(null);
-    listComments(postId).then(
-      (items) => patch(postId, () => ({ items, loading: false })),
+  const load = (postId: string, known: CommunityPost | null) => {
+    setThread({ postId, items: [], loading: true, error: null, post: known });
+    // An alert can name a post the feed does not hold.
+    Promise.all([listComments(postId), known ?? getPost(postId)]).then(
+      ([items, post]) => patch(postId, () => ({ items, post, loading: false })),
       (failure: unknown) =>
         patch(postId, () => ({
           loading: false,
           error: communityErrorMessage(failure),
         })),
     );
+  };
+
+  const open = (postId: string) => {
+    if (busy) return;
+    setText("");
+    setInputError(null);
+    load(postId, posts.find((item) => item.id === postId) ?? null);
   };
 
   const close = () => {
@@ -72,7 +71,7 @@ export function useComments(
 
   const add = async () => {
     if (!thread || thread.loading || busy) return;
-    const { postId, owner } = thread;
+    const { postId, post } = thread;
     const problem = validateComment(text);
     setInputError(problem);
     patch(postId, () => ({ error: null }));
@@ -87,12 +86,12 @@ export function useComments(
       patch(postId, (current) => ({ items: [...current.items, comment] }));
       setText("");
       onCountChange(postId, 1);
-      if (actor && owner && owner.uid !== actor.uid) {
-        notifyQuietly(owner.uid, {
+      if (actor && post && post.author.uid !== actor.uid) {
+        notifyQuietly(post.author.uid, {
           type: "comment",
           actor,
           postId,
-          objectName: owner.objectName,
+          objectName: post.objectName,
           commentId: comment.id,
         });
       }
@@ -104,11 +103,10 @@ export function useComments(
   };
 
   const remove = async (id: string) => {
-    if (
-      !thread ||
-      busy ||
-      thread.items.find((item) => item.id === id)?.author.uid !== author?.uid
-    )
+    if (!thread || busy || !author) return;
+    const target = thread.items.find((item) => item.id === id);
+    // The comment's author or the post's owner may remove it, as the rules allow.
+    if (!target || (target.author.uid !== author.uid && thread.post?.author.uid !== author.uid))
       return;
     const { postId } = thread;
     setBusy(true);
@@ -128,6 +126,7 @@ export function useComments(
 
   return {
     postId: thread?.postId ?? null,
+    post: thread?.post ?? null,
     items: thread?.items ?? [],
     text,
     loading: thread?.loading ?? false,
@@ -140,8 +139,9 @@ export function useComments(
       setText(value);
       setInputError(null);
     },
+    // Reloads the thread and keeps what was typed.
     retry: () => {
-      if (thread) open(thread.postId);
+      if (thread && !busy) load(thread.postId, thread.post);
     },
     add: () => void add(),
     deleteComment: (id: string) => void remove(id),

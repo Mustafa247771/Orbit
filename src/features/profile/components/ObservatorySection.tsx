@@ -6,11 +6,12 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { Tag } from "@/components/ui/Tag";
-import { formatCoordinates } from "@/core/location/location";
-import { MAX_LOCATIONS, type SavedLocation } from "../model/Profile";
+import type { PlaceView } from "../viewmodels/profileViews";
 
 type ObservatorySectionProps = {
-  locations: readonly SavedLocation[];
+  places: readonly PlaceView[];
+  /** Shown once no more places can be saved. */
+  limitText: string | null;
   onManage: () => void;
   onAdd: () => void;
   canAdd: boolean;
@@ -19,7 +20,8 @@ type ObservatorySectionProps = {
 
 /** Saved observing spots, with the default one tagged. */
 export function ObservatorySection({
-  locations,
+  places,
+  limitText,
   onManage,
   onAdd,
   canAdd,
@@ -32,23 +34,21 @@ export function ObservatorySection({
         action={{ label: "Manage", onPress: onManage }}
       />
       <Card>
-        {locations.length === 0 ? (
+        {places.length === 0 ? (
           <Text className="px-4 py-5 text-sm leading-6 text-muted">
             No observing locations yet. Save a favourite spot to use for your
             observations.
           </Text>
         ) : null}
-        {locations.map((location, index) => (
+        {places.map((place, index) => (
           <SettingRow
-            key={location.id}
-            label={location.name}
-            hint={formatCoordinates(location)}
+            key={place.id}
+            label={place.name}
+            hint={place.coordinates}
             monoHint
-            last={index === locations.length - 1}
+            last={index === places.length - 1}
           >
-            {location.isDefault ? (
-              <Tag label="Default" tone="accent" />
-            ) : null}
+            {place.isDefault ? <Tag label="Default" tone="accent" /> : null}
           </SettingRow>
         ))}
         <View className="border-t border-line p-3">
@@ -61,9 +61,7 @@ export function ObservatorySection({
             disabled={!canAdd}
           />
           <FormMessage tone="muted" size="xs" className="px-1">
-            {locations.length >= MAX_LOCATIONS
-              ? `You have saved ${MAX_LOCATIONS} places. Manage your locations to remove one first.`
-              : null}
+            {limitText}
           </FormMessage>
         </View>
       </Card>

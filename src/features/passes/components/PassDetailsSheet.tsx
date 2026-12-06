@@ -4,29 +4,28 @@ import { Button } from "@/components/ui/Button";
 import { Footnote } from "@/components/ui/Footnote";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { Sheet } from "@/components/ui/Sheet";
-import type { PredictedPass } from "../model/PassPredictionService";
-import { passDetailRows } from "../model/passViews";
+import type { PassDetails } from "../model/Pass";
 
 type Props = {
-  pass: PredictedPass | null;
+  details: PassDetails | null;
   onClose: () => void;
   onSkyFinder: () => void;
 };
 
-export function PassDetailsSheet({ pass, onClose, onSkyFinder }: Props) {
+export function PassDetailsSheet({ details, onClose, onSkyFinder }: Props) {
   return (
     <Sheet
-      visible={pass !== null}
+      visible={details !== null}
       onClose={onClose}
       closeLabel="Close pass details"
-      title="Predicted pass"
+      title={details?.title ?? ""}
     >
-      {pass ? (
+      {details ? (
         <ScrollView>
-          {passDetailRows(pass).map((row) => (
+          {details.rows.map((row) => (
             <SettingRow key={row.label} label={row.value} hint={row.label} />
           ))}
-          <Footnote>{pass.reason}</Footnote>
+          <Footnote>{details.reason}</Footnote>
           <Button
             label="Open Sky Finder"
             icon="location"

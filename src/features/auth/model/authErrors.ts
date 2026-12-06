@@ -3,8 +3,10 @@ import { errorCode } from "@/core/errors/errorCode";
 const MESSAGES: Record<string, string> = {
   "google/configuration-missing":
     "Google sign-in is not configured yet. Please use email sign-in for now.",
+  "google/expo-go":
+    "Google sign-in does not work in Expo Go. Use email and password here, or run a development build.",
   "google/native-build-required":
-    "Google sign-in needs the updated app build. You can use email and password for now.",
+    "This build of the app does not include Google sign-in. Use email and password, or install a newer build.",
   "google/no-token": "Google sign-in did not finish. Please try again.",
   PLAY_SERVICES_NOT_AVAILABLE: "Update Google Play services and try again.",
   DEVELOPER_ERROR:

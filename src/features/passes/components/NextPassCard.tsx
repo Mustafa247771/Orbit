@@ -9,6 +9,7 @@ import type { NextPass } from "../model/Pass";
 
 type NextPassCardProps = {
   pass: NextPass;
+  name: string;
   secondsLeft: number;
   onPress: () => void;
 };
@@ -16,6 +17,7 @@ type NextPassCardProps = {
 /** Tonight's pass: time, path, countdown and viewing conditions. */
 export function NextPassCard({
   pass,
+  name,
   secondsLeft,
   onPress,
 }: NextPassCardProps) {
@@ -36,7 +38,9 @@ export function NextPassCard({
         </View>
 
         <View className="gap-1">
-          <Label>Next predicted pass</Label>
+          <Label>
+            {`Next ${pass.quality === "Good" ? "visible" : "predicted"} ${name} pass`}
+          </Label>
           <Text className="font-display text-[52px] leading-[58px] tracking-[-2px] text-ink">
             {pass.time}
           </Text>
@@ -45,12 +49,12 @@ export function NextPassCard({
 
         <View className="items-center gap-3 rounded-2xl border border-line bg-space/50 py-4">
           <Label>Begins in</Label>
-          <Countdown seconds={secondsLeft} />
+          <Countdown seconds={secondsLeft} showDays={secondsLeft >= 86400} />
         </View>
 
         <StatRow
           stats={[
-            { label: "Visible", value: pass.visible },
+            { label: "Duration", value: pass.visible },
             { label: "Max elev.", value: pass.maxElevation },
             { label: "Clouds", value: pass.clouds },
           ]}

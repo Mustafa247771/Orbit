@@ -1,67 +1,67 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 
+import { useBlockableError } from "@/viewmodels/useBlockableError";
 import {
-  formatDateTime,
-  formatTime,
-  pad2,
-  splitDuration,
-} from "@/core/time/format";
-import type { Launch } from "../model/Launch";
-import { addLaunchToCalendar } from "../model/launchCalendar";
-import { getUpcomingLaunches } from "../model/LaunchService";
+  addLaunchToCalendar,
+  CalendarAccessError,
+  calendarKeepsAlarm,
+} from "../model/launchCalendar";
+import { launchErrorMessage } from "../model/launchErrors";
+import { upcomingLaunches } from "../model/launchMapping";
+import {
+  getUpcomingLaunches,
+  type UpcomingLaunches,
+} from "../model/LaunchService";
+import {
+  launchView,
+  savedCopyNotice,
+  sourceTag,
+  upcomingTitle,
+} from "./launchViews";
+import { useLaunchReminders } from "./useLaunchReminders";
 
-export type LaunchView = Launch & {
-  month: string;
-  day: string;
-  time: string;
-  target: string;
-  secondsLeft: number;
-  tMinus: string;
-};
+export type { LaunchView } from "./launchViews";
 
-function toView(launch: Launch, now: number): LaunchView {
-  const at = Date.parse(launch.net);
-  const secondsLeft = Math.max(0, Math.floor((at - now) / 1000));
-  const { days, hours, minutes } = splitDuration(secondsLeft);
+// A little over the cache lifetime, so an automatic reload does reach the API.
+const AUTO_REFRESH_MS = 16 * 60 * 1000;
 
-  return {
-    ...launch,
-    month: new Date(at).toLocaleDateString([], { month: "short" }),
-    day: String(new Date(at).getDate()),
-    time: formatTime(at),
-    target: formatDateTime(at),
-    secondsLeft,
-    tMinus: `T− ${days}d ${pad2(hours)}h ${pad2(minutes)}m`,
-  };
-}
+/** "quiet" is an automatic reload: no spinner. */
+type LoadMode = "first" | "pull" | "quiet";
 
-export function useLaunchesViewModel() {
-  const [launches, setLaunches] = useState<Launch[]>([]);
+/**
+ * `linkedId` is the launch a tapped reminder asks for; `onLinkHandled` clears it
+ * so the same reminder can open it again.
+ */
+export function useLaunchesViewModel(linkedId?: string, onLinkHandled?: () => void) {
+  const [data, setData] = useState<UpcomingLaunches | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [source, setSource] = useState<"live" | "cache">("live");
   const [now, setNow] = useState(() => Date.now());
-  const [selected, setSelected] = useState<Launch | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [addingCalendar, setAddingCalendar] = useState(false);
-  const [calendarError, setCalendarError] = useState<string | null>(null);
+  const calendarError = useBlockableError();
+  const showCalendarError = calendarError.show;
   const latestRequest = useRef(0);
+  const lastAttempt = useRef(0);
+  const reminders = useLaunchReminders(data?.launches ?? null);
 
-  const load = useCallback(async (force = false) => {
+  const load = useCallback(async (mode: LoadMode) => {
     const request = ++latestRequest.current;
-    if (force) setRefreshing(true);
-    else setLoading(true);
+    lastAttempt.current = Date.now();
+    if (mode === "pull") setRefreshing(true);
+    if (mode === "first") setLoading(true);
     try {
-      const result = await getUpcomingLaunches(force);
+      const result = await getUpcomingLaunches(mode === "pull");
       if (request !== latestRequest.current) return;
-      setLaunches(result.launches);
-      setSource(result.source);
+      setData(result);
+      setNow(Date.now());
       setError(null);
     } catch (caught) {
       if (request !== latestRequest.current) return;
-      setError(
-        caught instanceof Error ? caught.message : "Launch data is unavailable.",
-      );
+      setError(launchErrorMessage(caught));
     } finally {
       if (request === latestRequest.current) {
         setLoading(false);
@@ -72,53 +72,93 @@ export function useLaunchesViewModel() {
 
   useEffect(() => {
     // Deferred so the load's state updates do not run inside the effect itself.
-    const loadTimer = setTimeout(() => void load(), 0);
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const firstLoad = setTimeout(() => void load("first"), 0);
+    const tick = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() - lastAttempt.current >= AUTO_REFRESH_MS) void load("quiet");
+    }, 1000);
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") void load("quiet");
+    });
     return () => {
-      clearTimeout(loadTimer);
-      clearInterval(timer);
+      clearTimeout(firstLoad);
+      clearInterval(tick);
+      appState.remove();
     };
   }, [load]);
 
-  const views = useMemo(
-    () => launches.map((launch) => toView(launch, now)),
-    [launches, now],
+  const select = useCallback(
+    (id: string | null) => {
+      setSelectedId(id);
+      setLinkNotice(null);
+      showCalendarError(null);
+    },
+    [showCalendarError],
   );
 
-  const select = useCallback((launch: Launch | null) => {
-    setSelected(launch);
-    setCalendarError(null);
-  }, []);
+  useEffect(() => {
+    if (!linkedId || !data) return;
+    const timer = setTimeout(() => {
+      const found = data.launches.some((launch) => launch.id === linkedId);
+      select(found ? linkedId : null);
+      if (!found) setLinkNotice("That launch is no longer in the upcoming list.");
+      onLinkHandled?.();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [linkedId, data, select, onLinkHandled]);
 
-  const addToCalendar = useCallback(async () => {
-    if (!selected || addingCalendar) return;
+  // Filtered again as time passes, so a launch leaves the list while it is open.
+  const views = useMemo(
+    () =>
+      upcomingLaunches(data?.launches ?? [], now).map((launch) =>
+        launchView(launch, now, calendarKeepsAlarm()),
+      ),
+    [data, now],
+  );
+  const featured = views[0] ?? null;
+  const upcoming = views.slice(1);
+  const failure = error ?? (data?.failure ? launchErrorMessage(data.failure) : null);
+
+  const addToCalendar = async () => {
+    const launch = data?.launches.find((item) => item.id === selectedId);
+    if (!launch || addingCalendar) return;
     setAddingCalendar(true);
-    setCalendarError(null);
+    showCalendarError(null);
     try {
-      await addLaunchToCalendar(selected);
+      await addLaunchToCalendar(launch);
     } catch (caught) {
-      setCalendarError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not open the calendar editor.",
+      showCalendarError(
+        caught instanceof Error ? caught.message : "Could not open the calendar editor.",
+        caught instanceof CalendarAccessError && caught.blocked,
       );
     } finally {
       setAddingCalendar(false);
     }
-  }, [selected, addingCalendar]);
+  };
 
   return {
-    error,
-    featured: views[0] ?? null,
-    upcoming: views.slice(1),
-    live: source === "live",
+    featured,
+    upcoming,
+    upcomingTitle: upcomingTitle(upcoming.length),
+    sourceTag: data ? sourceTag(data.fetchedAt, failure !== null) : null,
+    notice: data && featured && failure ? savedCopyNotice(failure, data.fetchedAt) : null,
+    linkNotice,
+    emptyState: featured
+      ? null
+      : {
+          title: failure ? "Launch data unavailable" : "No upcoming launches",
+          message: failure ?? "Pull down to check again.",
+        },
+    reminderNotice: reminders.notice,
+    reminderBlocked: reminders.blocked,
     loading,
-    refresh: () => load(true),
+    refresh: () => void load("pull"),
     refreshing,
-    selected,
+    selected: views.find((view) => view.id === selectedId) ?? null,
     select,
     addToCalendar,
     addingCalendar,
-    calendarError,
+    calendarError: calendarError.message,
+    calendarBlocked: calendarError.blocked,
   };
 }

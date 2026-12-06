@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import { timeAgo } from "@/core/time/timeAgo";
-import type { NotificationView } from "../model/communityViews";
 import { notificationText } from "../model/notificationTypes";
 import { useCommunityNotifications } from "./CommunityNotificationsProvider";
+import type { NotificationView } from "./communityViews";
 
 /** The notifications sheet: opening leaves the unread dots, closing reads everything. */
 export function useNotificationsInbox(now: number) {

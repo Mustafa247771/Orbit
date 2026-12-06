@@ -12,6 +12,7 @@ export const setEngagement = (...args) => globalThis.notifyHooks.setEngagement(.
 export const addComment = (...args) => globalThis.notifyHooks.addComment(...args);
 export const deleteComment = async () => {};
 export const listComments = async () => [];
+export const getPost = (...args) => globalThis.notifyHooks.getPost(...args);
 `,
 );
 mockModule(
@@ -19,7 +20,7 @@ mockModule(
   `export const sendNotification = (...args) => globalThis.notifyHooks.send(...args);`,
 );
 mockModule(
-  "@/core/storage/accountSet",
+  "@/viewmodels/useAccountSet",
   `export const useAccountSet = () => globalThis.notifyHooks.followSet;`,
 );
 const { useFeedActions } =
@@ -56,6 +57,7 @@ beforeEach(() => {
     },
     deletePost: async () => {},
     addComment: async (postId) => ({ id: "c1", postId }),
+    getPost: async (postId) => post(postId),
   };
 });
 
@@ -154,11 +156,25 @@ test("commenting alerts the post's author with the new comment's id", async () =
   ]);
 });
 
-test("commenting on your own sighting, or one outside the feed, alerts nobody", async () => {
+test("commenting on your own sighting, or without an actor, alerts nobody", async () => {
   assert.equal((await postComment(mountComments([post("p1", "me")]))).items.length, 1);
-  assert.equal((await postComment(mountComments([]))).items.length, 1);
   assert.equal((await postComment(mountComments([post("p1")], null))).items.length, 1);
   assert.deepEqual(sent, []);
+});
+
+test("a post opened from an alert is fetched, shown and its author alerted", async () => {
+  const comments = await postComment(mountComments([]));
+  assert.equal(comments.post.id, "p1");
+  assert.equal(sent[0][0], "owner");
+});
+
+test("a post that is gone says so instead of showing an empty thread", async () => {
+  globalThis.notifyHooks.getPost = async () => {
+    throw Object.assign(new Error("gone"), { code: "not-found" });
+  };
+  const hook = mountComments([]);
+  await flush();
+  assert.match(hook.render().error, /no longer available/);
 });
 
 test("a comment that could not be saved alerts nobody", async () => {

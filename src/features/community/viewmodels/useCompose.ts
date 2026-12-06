@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { useBlockableError } from "@/core/errors/useBlockableError";
+import { useBlockableError } from "@/viewmodels/useBlockableError";
+import { placeLabel } from "@/core/location/location";
 import {
   PhotoUploadError,
   photoUploadAvailable,
@@ -10,12 +11,15 @@ import type { SavedLocation } from "@/features/profile/model/Profile";
 import { communityErrorMessage } from "../model/communityErrors";
 import type { AuthorSnapshot, CommunityPost, PostDraft } from "../model/communityTypes";
 import { createPost } from "../model/FirestoreCommunityRepository";
+import { publicCity } from "../model/publicLocation";
 import {
   canPostAgain,
+  CAPTION_MAX,
   POST_COOLDOWN_MS,
   validatePostDraft,
   type PostErrors,
 } from "../model/postValidation";
+import { counterView } from "./communityViews";
 import { usePhotoPicker } from "./usePhotoPicker";
 
 const lastPosts = new Map<string, number>();
@@ -61,9 +65,7 @@ export function useCompose(
     const draft: PostDraft = {
       caption: caption.trim(),
       objectName: objectName.trim(),
-      ...(location
-        ? { city: location.name, latitude: location.latitude, longitude: location.longitude }
-        : {}),
+      ...(location ? { latitude: location.latitude, longitude: location.longitude } : {}),
     };
     const nextErrors = validatePostDraft(draft);
     setErrors(nextErrors);
@@ -94,7 +96,13 @@ export function useCompose(
         });
         setSession((current) => ({ ...current, photoUrl }));
       }
-      const post = await createPost(author, { ...draft, photoUrl }, session.id);
+      // A saved location's name can be a full street address, so the city is looked up instead.
+      const city = location ? publicCity(await placeLabel(location)) : null;
+      const post = await createPost(
+        author,
+        { ...draft, ...(city ? { city } : {}), photoUrl },
+        session.id,
+      );
       lastPosts.set(author.uid, Date.now());
       onCreated(post);
       reset();
@@ -123,6 +131,10 @@ export function useCompose(
       if (!working) reset();
     },
     caption,
+    captionCounter: counterView(caption, CAPTION_MAX),
+    locationNotice: location
+      ? "Your post shows the city of your default location and an approximate position (about 11 km), never your exact spot."
+      : null,
     objectName,
     photoUri: picker.asset?.uri ?? null,
     errors,

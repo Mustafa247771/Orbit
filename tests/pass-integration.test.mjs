@@ -31,6 +31,10 @@ test("real orbital predictions render in the current pass components without fal
       "Unknown",
     );
     assert.ok(!JSON.stringify(passView(prediction)).includes("NaN"));
+    assert.ok(passView(prediction).elevation.endsWith("°"));
+    assert.ok(
+      passDetailRows(prediction).every((row) => !row.value.includes("?")),
+    );
   }
 });
 
@@ -72,7 +76,7 @@ test("real predictions mark clear, sunlit night passes visible and reject excess
     const hidden = cloudy.find((item) => item.id === pass.id);
     assert.equal(hidden.opticallyVisible, false);
     assert.equal(hidden.reason, "Too cloudy");
-    assert.equal(passView(hidden).quality, "Fair");
+    assert.equal(passView(hidden).quality, "Not visible");
     assert.equal(nextPassView(pass).clouds, "0%");
   }
   const permissive = predictPasses(satellite, location, forecast(80), {
@@ -83,6 +87,35 @@ test("real predictions mark clear, sunlit night passes visible and reject excess
     permissive.filter((pass) => pass.opticallyVisible).length,
     visible.length,
   );
+});
+
+test("a pass visible only away from its peak is still reported visible", () => {
+  const london = { latitude: 51.5, longitude: -0.12 };
+  const clear = predictPasses(satellite, london, forecast(0), { now });
+  const cloudy = predictPasses(satellite, london, forecast(80), { now });
+  // The cloudy twin's reason is the peak verdict, so it names any other fault.
+  const offPeak = clear.find(
+    (pass) =>
+      pass.opticallyVisible &&
+      cloudy.find((item) => item.id === pass.id).reason !== "Too cloudy",
+  );
+  assert.ok(offPeak);
+  assert.equal(offPeak.sunlit, true);
+  assert.equal(offPeak.cloudPercent, 0);
+  assert.ok(offPeak.visibleFrom >= offPeak.startAt);
+  assert.ok(offPeak.visibleUntil >= offPeak.visibleFrom);
+  assert.ok(offPeak.visibleUntil <= offPeak.endAt);
+  assert.deepEqual(
+    passDetailRows(offPeak)
+      .slice(1, 3)
+      .map((row) => row.label),
+    ["Peak", "Visible"],
+  );
+
+  const hidden = clear.find((pass) => !pass.opticallyVisible);
+  assert.equal(hidden.visibleFrom, null);
+  assert.equal(hidden.visibleUntil, null);
+  assert.ok(passDetailRows(hidden).every((row) => row.label !== "Visible"));
 });
 
 test("minimum elevation restricts the real orbital predictions", () => {

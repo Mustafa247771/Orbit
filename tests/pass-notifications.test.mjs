@@ -48,6 +48,7 @@ const pass = () => ({
 const launch = () => ({
   id: "launch-test",
   name: "Test launch",
+  precision: "exact",
   net: new Date(Date.now() + 7200000).toISOString(),
 });
 const allOn = { launchReminders: true, dailyPicture: true, leadMinutes: 15 };

@@ -9,6 +9,7 @@ import { LEAD_TIME_SEGMENTS } from "@/features/profile/model/Profile";
 type PassReminderProps = {
   enabled: boolean;
   leadTime: string;
+  subject: string;
   onToggle: (enabled: boolean) => void;
   onLeadTimeChange: (leadTime: string) => void;
 };
@@ -17,6 +18,7 @@ type PassReminderProps = {
 export function PassReminder({
   enabled,
   leadTime,
+  subject,
   onToggle,
   onLeadTimeChange,
 }: PassReminderProps) {
@@ -24,7 +26,7 @@ export function PassReminder({
     <Card className="mx-5 mt-4">
       <SettingRow
         label="Pass reminder"
-        hint="Alert me before the ISS becomes visible"
+        hint={`Alert me before the ${subject} becomes visible`}
         last={!enabled}
       >
         <Toggle label="Pass reminder" value={enabled} onChange={onToggle} />
@@ -33,7 +35,7 @@ export function PassReminder({
         <>
           <SettingRow
             label="Reminder lead time"
-            hint="Minutes before an ISS pass"
+            hint="Minutes before a visible pass"
             last
           />
           <View className="px-4 pb-4">

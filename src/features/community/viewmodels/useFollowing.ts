@@ -1,4 +1,4 @@
-import { useAccountSet } from "@/core/storage/accountSet";
+import { useAccountSet } from "@/viewmodels/useAccountSet";
 import { parseFollowing } from "../model/following";
 import type { NotificationActor } from "../model/notificationTypes";
 import { notifyQuietly } from "../model/notifyQuietly";
@@ -20,6 +20,7 @@ export function useFollowing(uid: string | null, actor: NotificationActor | null
     ids: following.items,
     ready: following.loaded,
     error: following.error,
+    loadError: following.error === OPTIONS.messages.loadFailed ? following.error : null,
     toggle: (otherUid: string) => {
       if (otherUid === uid) return;
       const starting = !following.items.includes(otherUid);

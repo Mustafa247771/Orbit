@@ -9,19 +9,14 @@ import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { useApodImageViewModel } from "../viewmodels/useApodImageViewModel";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import colors from "@/theme/colors";
-
-export type ApodSavedItem = {
-  date: string;
-  title: string;
-  thumbnailUrl: string | null;
-  imageUrl: string | null;
-};
+import type { CardView } from "../viewmodels/apodViews";
 
 export type ApodSavedSheetProps = {
   visible: boolean;
-  items: readonly ApodSavedItem[];
+  items: readonly CardView[];
+  eyebrow: string;
   onSelect: (date: string) => void;
   onRemove: (date: string) => void;
   onClose: () => void;
@@ -33,13 +28,13 @@ function SavedCard({
   onSelect,
   onRemove,
 }: {
-  item: ApodSavedItem;
+  item: CardView;
   onSelect: () => void;
   onRemove: () => void;
 }) {
   const image = useApodImageViewModel();
   const reduceMotion = useReduceMotion();
-  const uri = item.thumbnailUrl ?? item.imageUrl;
+  const uri = item.imageUri;
   return (
     <Card className="mb-3 p-3">
       <View className="flex-row items-center gap-3">
@@ -89,6 +84,7 @@ function SavedCard({
 export function ApodSavedSheet({
   visible,
   items,
+  eyebrow,
   onSelect,
   onRemove,
   onClose,
@@ -99,16 +95,14 @@ export function ApodSavedSheet({
       visible={visible}
       onClose={onClose}
       closeLabel="Close saved discoveries"
-      eyebrow={`${items.length} saved`}
+      eyebrow={eyebrow}
       title="Saved discoveries"
     >
       <FormMessage className="mt-3">{error}</FormMessage>
       <FlatList
         className="mt-4 shrink"
         data={items}
-        keyExtractor={(item) =>
-          `${item.date}-${item.thumbnailUrl ?? item.imageUrl}`
-        }
+        keyExtractor={(item) => item.key}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <StateMessage

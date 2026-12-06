@@ -1,21 +1,11 @@
 import { selectionHaptic } from "@/core/preferences";
+import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { router } from "expo-router";
 import { useCallback, useState } from "react";
 
-type GlobeShortcutsOptions = {
-  signedIn: boolean;
-  menuOpen: boolean;
-  hasSelection: boolean;
-  openLogin: () => void;
-};
-
-/** The camera and settings shortcuts on the globe, available to guests and signed-in users. */
-export function useGlobeShortcuts({
-  signedIn,
-  menuOpen,
-  hasSelection,
-  openLogin,
-}: GlobeShortcutsOptions) {
+/** The camera and settings shortcuts, available to guests and signed-in users. */
+export function useQuickShortcuts() {
+  const { canAccessAccount: signedIn } = useAuthSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wasSignedIn, setWasSignedIn] = useState(signedIn);
 
@@ -27,12 +17,12 @@ export function useGlobeShortcuts({
 
   const openCamera = useCallback(() => {
     if (!signedIn) {
-      openLogin();
+      router.push("/login");
       return;
     }
     selectionHaptic();
     router.push("/sightings/new");
-  }, [signedIn, openLogin]);
+  }, [signedIn]);
 
   const openSettings = useCallback(() => {
     selectionHaptic();
@@ -47,7 +37,9 @@ export function useGlobeShortcuts({
   }, []);
 
   return {
-    quickActionsHidden: menuOpen || hasSelection,
+    signedIn,
+    // Profile needs an account.
+    showProfile: signedIn,
     settingsOpen,
     openCamera,
     openSettings,

@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Alert, Text, View } from "react-native";
+import { Alert, Text, View, type AlertButton } from "react-native";
 
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { Label } from "@/components/ui/Label";
 import { Tag } from "@/components/ui/Tag";
-import type { PostView } from "../model/communityViews";
+import type { PostView } from "../viewmodels/communityViews";
 
 type PostCardProps = {
   post: PostView;
@@ -35,17 +35,22 @@ export function PostCard({
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: onDelete },
     ]);
-  const overflow = () =>
-    Alert.alert("Post options", post.objectName, [
-      { text: "Report", onPress: onReport },
-      post.own
-        ? { text: "Delete", style: "destructive", onPress: confirmDelete }
-        : {
+  const overflow = () => {
+    // Nobody reports their own post. Android shows at most three buttons.
+    const actions: AlertButton[] = post.own
+      ? [{ text: "Delete", style: "destructive", onPress: confirmDelete }]
+      : [
+          { text: "Report", onPress: onReport },
+          {
             text: post.following ? "Unfollow observer" : "Follow observer",
             onPress: onFollow,
           },
+        ];
+    Alert.alert("Post options", post.objectName, [
+      ...actions,
       { text: "Cancel", style: "cancel" },
     ]);
+  };
 
   return (
     <Card>
@@ -53,22 +58,18 @@ export function PostCard({
         <Avatar initials={post.author.initials} />
         <View className="flex-1 gap-1.5">
           <Text className="text-[15px] font-semibold text-ink">{post.author.name}</Text>
-          <Label>{`${post.city ? `${post.city} · ` : ""}${post.ago}`}</Label>
+          <Label>{post.meta}</Label>
           <View className="flex-row">
             <Tag label={post.author.rank} tone="gold" />
           </View>
         </View>
-        <IconButton
-          icon="menu"
-          label={`Options for ${post.author.name}'s post`}
-          onPress={overflow}
-        />
+        <IconButton icon="menu" label={post.menuHint} onPress={overflow} />
       </View>
       {post.photoUrl ? (
         <Image
           source={{ uri: post.photoUrl }}
           contentFit="cover"
-          accessibilityLabel={`${post.objectName} photo`}
+          accessibilityLabel={post.photoHint}
           className="aspect-[4/3] w-full bg-space"
         />
       ) : null}
@@ -80,27 +81,27 @@ export function PostCard({
       </View>
       <View className="flex-row flex-wrap items-center gap-1 px-2 py-2">
         <Button
-          label={`${post.starredBy.length}`}
+          label={post.starLabel}
           icon={post.starred ? "starFilled" : "star"}
-          accessibilityLabel={`${post.starred ? "Unstar" : "Star"} post, ${post.starredBy.length} stars`}
+          accessibilityLabel={post.starHint}
           variant="ghost"
           tone={post.starred ? "gold" : "cyan"}
           className="px-2"
           onPress={onToggleStar}
         />
         <Button
-          label={`${post.commentCount}`}
+          label={post.commentLabel}
           icon="comment"
-          accessibilityLabel={`Open ${post.commentCount} comments`}
+          accessibilityLabel={post.commentHint}
           variant="ghost"
           tone="cyan"
           className="px-2"
           onPress={onOpenComments}
         />
         <Button
-          label={`${post.seen ? "Seen" : "Seen too"} · ${post.seenBy.length}`}
+          label={post.seenLabel}
           icon={post.seen ? "check" : "eye"}
-          accessibilityLabel={`${post.seen ? "Unmark" : "Mark"} seen, ${post.seenBy.length} observers saw this`}
+          accessibilityLabel={post.seenHint}
           variant={post.seen ? "outline" : "ghost"}
           className="px-2"
           onPress={onToggleSeen}

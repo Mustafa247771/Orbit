@@ -14,26 +14,26 @@ import { SightingDetails } from "../components/SightingDetails";
 import { VisibilityPicker } from "../components/VisibilityPicker";
 import { useNewSightingViewModel } from "../viewmodels/useNewSightingViewModel";
 
+const openJournal = () => router.push("/sightings");
+
 export default function NewSightingScreen() {
   const vm = useNewSightingViewModel();
 
   async function save() {
-    const saved = await vm.save();
-    if (!saved) return;
+    const alert = await vm.save();
+    if (!alert) return;
     Alert.alert(
-      "Sighting saved",
-      saved.visibility === "community"
-        ? "Saved on this device. Open Community to share it with your account."
-        : "Saved safely in your private observation journal.",
-      saved.visibility === "community"
-        ? [
-            { text: "Stay here", style: "cancel" },
-            {
-              text: "View community",
-              onPress: () => router.push("/community"),
+      alert.title,
+      alert.message,
+      alert.buttons.map(({ label, target }) =>
+        target === "stay"
+          ? { text: label, style: "cancel" as const }
+          : {
+              text: label,
+              onPress: () =>
+                target === "community" ? router.push("/community") : openJournal(),
             },
-          ]
-        : [{ text: "OK" }],
+      ),
     );
   }
 
@@ -44,8 +44,16 @@ export default function NewSightingScreen() {
         title={"Keep the\nmoment."}
         subtitle="A streak of light, a precise time and your own view of the sky."
       >
-        <Tag dot label={vm.saving ? "Saving" : "Draft"} tone="gold" />
+        <Tag dot label={vm.statusLabel} tone="gold" />
       </ScreenHeader>
+
+      <Button
+        label="Open my journal"
+        variant="ghost"
+        tone="cyan"
+        onPress={openJournal}
+        className="mx-5 mt-3"
+      />
 
       <PhotoPicker
         photoUri={vm.photoUri}
@@ -55,21 +63,25 @@ export default function NewSightingScreen() {
         onTakePhoto={vm.takePhoto}
         onChoosePhoto={vm.choosePhoto}
       />
+      {vm.photoNotice ? (
+        <Label tone="gold" className="mx-5 mt-3 text-center">
+          {vm.photoNotice}
+        </Label>
+      ) : null}
       <CaptionField
         value={vm.caption}
+        counter={vm.captionCounter}
+        maxLength={vm.captionLimit}
         onChange={vm.setCaption}
         error={vm.captionError}
       />
-      <SightingDetails
-        objectId={vm.object.value}
-        observedLabel={vm.observedLabel}
-        location={vm.location}
-        locating={vm.locating}
-        disabled={vm.busy}
-        onUseLocation={vm.useCurrentLocation}
-        onChooseObject={vm.setObject}
+      <SightingDetails vm={vm} />
+      <VisibilityPicker
+        value={vm.visibility}
+        options={vm.visibilityOptions}
+        hint={vm.visibilityHint}
+        onChange={vm.setVisibility}
       />
-      <VisibilityPicker value={vm.visibility} onChange={vm.setVisibility} />
 
       {vm.error ? (
         <Label
@@ -83,11 +95,11 @@ export default function NewSightingScreen() {
       <OpenSettingsButton blocked={vm.errorBlocked} className="mx-5 mt-3" />
 
       <Button
-        label={vm.saving ? "Saving…" : "Save sighting"}
+        label={vm.saveLabel}
         icon="check"
         size="lg"
         loading={vm.saving}
-        disabled={vm.busy}
+        disabled={vm.saveDisabled}
         onPress={save}
         className="mx-5 mt-6"
       />

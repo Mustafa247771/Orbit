@@ -14,6 +14,16 @@ test("a known Firebase code maps to its friendly message", () => {
   );
 });
 
+test("Google sign-in in Expo Go is explained, apart from a build that lacks it", () => {
+  const expoGo = authErrorMessage({ code: "google/expo-go" });
+  const missing = authErrorMessage({ code: "google/native-build-required" });
+  assert.match(expoGo, /Expo Go/);
+  assert.match(expoGo, /email and password/);
+  assert.doesNotMatch(missing, /Expo Go/);
+  assert.notEqual(expoGo, GENERIC);
+  assert.notEqual(missing, GENERIC);
+});
+
 test("an unknown code falls back to the generic message", () => {
   assert.equal(authErrorMessage({ code: "auth/unheard-of" }), GENERIC);
 });

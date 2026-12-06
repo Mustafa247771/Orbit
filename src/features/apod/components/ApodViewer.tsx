@@ -12,13 +12,13 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Label } from "@/components/ui/Label";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StateMessage } from "@/components/ui/StateMessage";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import { useApodViewerViewModel } from "../viewmodels/useApodViewerViewModel";
-import type { ApodEntry } from "../model/Apod";
+import type { ViewerView } from "../viewmodels/apodViews";
 
 export type ApodViewerProps = {
   visible: boolean;
-  entry: ApodEntry | null;
+  picture: ViewerView | null;
   onClose: () => void;
 };
 
@@ -93,10 +93,8 @@ function ZoomImage({
   );
 }
 
-export function ApodViewer({ visible, entry, onClose }: ApodViewerProps) {
+export function ApodViewer({ visible, picture, onClose }: ApodViewerProps) {
   const reduceMotion = useReduceMotion();
-  const uri = entry?.kind === "image" ? (entry.hdUrl ?? entry.imageUrl) : null;
-  const fallbackUri = entry?.kind === "image" ? entry.imageUrl : null;
   return (
     <Modal
       visible={visible}
@@ -113,7 +111,7 @@ export function ApodViewer({ visible, entry, onClose }: ApodViewerProps) {
               accessibilityRole="header"
               className="flex-1 font-display text-lg text-ink"
             >
-              {entry?.title ?? "APOD viewer"}
+              {picture?.title ?? "APOD viewer"}
             </Text>
             <IconButton
               icon="close"
@@ -121,12 +119,12 @@ export function ApodViewer({ visible, entry, onClose }: ApodViewerProps) {
               onPress={onClose}
             />
           </View>
-          {visible && uri ? (
+          {visible && picture ? (
             <ZoomImage
-              key={`${entry?.date}-${uri}`}
-              uri={uri}
-              fallbackUri={fallbackUri}
-              title={entry?.title ?? "NASA discovery"}
+              key={picture.key}
+              uri={picture.uri}
+              fallbackUri={picture.fallbackUri}
+              title={picture.title}
             />
           ) : (
             <StateMessage title="No image to expand" />

@@ -19,7 +19,6 @@ import { ObserverSearchSheet } from "../components/ObserverSearchSheet";
 import { PostCard } from "../components/PostCard";
 import { ReportSheet } from "../components/ReportSheet";
 import { SightingPrompt } from "../components/SightingPrompt";
-import { SCOPES } from "../model/communityViews";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { useCommunityViewModel } from "../viewmodels/useCommunityViewModel";
 
@@ -88,15 +87,12 @@ function Community() {
                 onSearch={search.open}
                 onOpenNotifications={notifications.open}
               />
-              <ObserverConstellation
-                observers={presence.observers}
-                moreObservers={presence.moreObservers}
-              />
+              <ObserverConstellation {...presence.constellation} />
               <FormMessage className="mx-5 mt-2">{presence.error}</FormMessage>
               <View className="mx-5 mt-5">
                 <SegmentedControl
                   label="Feed"
-                  options={SCOPES}
+                  options={feed.scopes}
                   value={feed.scope}
                   onChange={feed.setScope}
                   tone="violet"
@@ -118,14 +114,7 @@ function Community() {
               <FormMessage className="mx-5 mt-3">
                 {feed.followingError}
               </FormMessage>
-              <FeedStatus
-                loading={feed.loading}
-                empty={!feed.posts.length}
-                offline={feed.offline}
-                error={feed.error}
-                emptyMessage={feed.emptyMessage}
-                onRetry={feed.refresh}
-              />
+              <FeedStatus {...feed.status} onRetry={feed.refresh} />
             </View>
           }
           renderItem={({ item: post }) => (
@@ -166,6 +155,8 @@ function Community() {
       <ComposeSheet
         visible={compose.visible}
         caption={compose.caption}
+        captionCounter={compose.captionCounter}
+        locationNotice={compose.locationNotice}
         objectName={compose.objectName}
         photoUri={compose.photoUri}
         photosAvailable={compose.photosAvailable}
@@ -184,8 +175,10 @@ function Community() {
       />
       <CommentsSheet
         visible={comments.postId !== null}
+        post={comments.post}
         comments={comments.items}
         text={comments.text}
+        counter={comments.counter}
         loading={comments.loading}
         busy={comments.busy}
         error={comments.error}
@@ -199,7 +192,9 @@ function Community() {
       <ReportSheet
         visible={report.postId !== null}
         reason={report.reason}
+        reasons={report.reasons}
         note={report.note}
+        noteCounter={report.noteCounter}
         errors={report.errors}
         error={report.error}
         busy={report.busy}
@@ -214,6 +209,7 @@ function Community() {
         loading={notifications.loading}
         error={notifications.error}
         onClose={notifications.close}
+        onOpen={notifications.openPost}
         onMarkAllRead={notifications.markAllRead}
         onClear={notifications.clear}
         onClearAll={notifications.clearAll}

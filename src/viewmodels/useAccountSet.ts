@@ -8,8 +8,8 @@ import {
   visibleItems,
   type AccountSetState,
   type SetMutation,
-} from "./accountSetModel";
-import { readAccountDoc, writeAccountDoc } from "./cloudDoc";
+} from "@/core/storage/accountSetModel";
+import { readAccountDoc, writeAccountDoc } from "@/core/storage/cloudDoc";
 
 export type AccountSetMessages = {
   loadFailed: string;

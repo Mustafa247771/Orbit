@@ -7,6 +7,7 @@ const MESSAGE = "CelesTrak has no newer data yet.";
 function header(satelliteError: string | null) {
   return (
     <GlobeHeader
+      time="12:00"
       menuOpen={false}
       reduceMotion
       trackedCount={0}

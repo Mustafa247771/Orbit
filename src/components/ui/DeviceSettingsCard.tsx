@@ -2,59 +2,35 @@ import { Card } from "./Card";
 import { SegmentedControl } from "./SegmentedControl";
 import { SettingRow } from "./SettingRow";
 import { Toggle } from "./Toggle";
-import {
-  updateDevicePreferences,
-  useDevicePreferences,
-} from "@/core/preferences";
+import { useDeviceSettingsViewModel } from "@/viewmodels/useDeviceSettingsViewModel";
 import { View } from "react-native";
-
-const UNITS = [
-  { value: "metric", label: "Metric" },
-  { value: "imperial", label: "Imperial" },
-] as const;
 
 /** Music, sound effects, units, haptics and motion. Shared by Profile and the globe settings sheet. */
 export function DeviceSettingsCard() {
-  const device = useDevicePreferences();
+  const vm = useDeviceSettingsViewModel();
   return (
     <Card>
       <SettingRow label="Background music" hint="Loop the ambient soundtrack">
-        <Toggle
-          label="Background music"
-          value={device.music}
-          onChange={(music) => updateDevicePreferences({ music })}
-        />
+        <Toggle label="Background music" value={vm.music} onChange={vm.setMusic} />
       </SettingRow>
       <SettingRow label="Sound effects" hint="Menu and interface sounds">
-        <Toggle
-          label="Sound effects"
-          value={device.soundEffects}
-          onChange={(soundEffects) => updateDevicePreferences({ soundEffects })}
-        />
+        <Toggle label="Sound effects" value={vm.soundEffects} onChange={vm.setSoundEffects} />
       </SettingRow>
       <SettingRow label="Units">
         <View className="w-44">
           <SegmentedControl
             label="Units"
-            options={UNITS}
-            value={device.units}
-            onChange={(units) => updateDevicePreferences({ units })}
+            options={vm.unitOptions}
+            value={vm.units}
+            onChange={vm.setUnits}
           />
         </View>
       </SettingRow>
       <SettingRow label="Haptics">
-        <Toggle
-          label="Haptics"
-          value={device.haptics}
-          onChange={(haptics) => updateDevicePreferences({ haptics })}
-        />
+        <Toggle label="Haptics" value={vm.haptics} onChange={vm.setHaptics} />
       </SettingRow>
       <SettingRow label="Reduce motion" hint="Stops the orbit animations" last>
-        <Toggle
-          label="Reduce motion"
-          value={device.reduceMotion}
-          onChange={(reduceMotion) => updateDevicePreferences({ reduceMotion })}
-        />
+        <Toggle label="Reduce motion" value={vm.reduceMotion} onChange={vm.setReduceMotion} />
       </SettingRow>
     </Card>
   );

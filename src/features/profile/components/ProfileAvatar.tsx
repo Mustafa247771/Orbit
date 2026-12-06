@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import colors from "@/theme/colors";
 import { IconButton } from "@/components/ui/IconButton";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {

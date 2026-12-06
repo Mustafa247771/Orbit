@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { View, type GestureResponderEvent } from "react-native";
 import * as THREE from "three";
 
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import { quietPixelStorei } from "@/components/three/expoGl";
 import colors from "@/theme/colors";
 import type { BadgeTier } from "../model/Achievement";

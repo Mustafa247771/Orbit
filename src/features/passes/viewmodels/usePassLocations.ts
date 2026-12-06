@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { isPermissionBlocked } from "@/core/errors/permissionBlocked";
-import { useBlockableError } from "@/core/errors/useBlockableError";
+import { useBlockableError } from "@/viewmodels/useBlockableError";
 import { getCurrentCoordinates } from "@/core/location/location";
 import type { ObserverLocation } from "@/core/orbit/observer";
 import type { AccountProfile } from "@/features/profile/model/Profile";

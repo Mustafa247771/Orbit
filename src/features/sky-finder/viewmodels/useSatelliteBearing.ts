@@ -1,56 +1,93 @@
 import { useEffect, useState } from "react";
-import { isPermissionBlocked } from "@/core/errors/permissionBlocked";
-import { satelliteBearing, type SatelliteBearing } from "@/core/orbit/observer";
+import {
+  satelliteBearing,
+  type ObserverLocation,
+  type SatelliteBearing,
+} from "@/core/orbit/observer";
 import { fromSatelliteElements } from "@/core/orbit/propagate";
-import { getCurrentCoordinates } from "@/core/location/location";
 import { getElements } from "@/core/satellites/CatalogueRepository";
+import { ISS_ID, nextRise } from "../model/targets";
 
-const BEARING_REFRESH_MS = 5000;
-const ISS_ID = 25544;
+const BEARING_REFRESH_MS = 1000;
 
-export function useSatelliteBearing(noradId: number) {
-  const [bearing, setBearing] = useState<SatelliteBearing | null>(null);
-  const [targetName, setTargetName] = useState(
-    noradId === ISS_ID ? "ISS" : `NORAD ${noradId}`,
-  );
-  const [locationBlocked, setLocationBlocked] = useState(false);
-  const [dataState, setDataState] = useState("Retrieving orbit and GPS…");
+type Tracked = {
+  id: number;
+  name: string | null;
+  bearing: SatelliteBearing | null;
+  /** Only meaningful while below the horizon; null: not within 24 hours. */
+  riseAt: Date | null;
+  dataState: string;
+  error: string | null;
+};
+
+export function useSatelliteBearing(
+  noradId: number | null,
+  observer: ObserverLocation | null,
+) {
+  const [tracked, setTracked] = useState<Tracked | null>(null);
 
   useEffect(() => {
+    if (noradId === null || !observer) return;
     let active = true;
     let timer: ReturnType<typeof setInterval> | undefined;
 
-    async function start() {
-      const observer = await getCurrentCoordinates();
-      const ephemeris = await getElements(noradId);
+    async function start(id: number, location: ObserverLocation) {
+      const ephemeris = await getElements(id);
       if (!active) return;
       const satellite = fromSatelliteElements(ephemeris.elements);
-      setTargetName(noradId === ISS_ID ? "ISS" : satellite.name);
-      setDataState(
-        ephemeris.stale
-          ? "Using cached orbital data"
-          : "Live orbital calculation",
-      );
-      const update = () =>
-        setBearing(satelliteBearing(satellite, observer, new Date()));
+      const dataState = ephemeris.stale
+        ? "Using cached orbital data"
+        : "Live orbital calculation";
+      // undefined: not searched yet. The search is slow, so it is kept until
+      // that time has passed.
+      let riseAt: Date | null | undefined;
+      const update = () => {
+        const now = new Date();
+        const bearing = satelliteBearing(satellite, location, now);
+        const below = bearing !== null && bearing.elevation <= 0;
+        if (below && (riseAt === undefined || (riseAt && riseAt <= now)))
+          riseAt = nextRise(satellite, location, now);
+        setTracked({
+          id,
+          name: satellite.name,
+          bearing,
+          riseAt: riseAt ?? null,
+          dataState,
+          error: null,
+        });
+      };
       update();
       timer = setInterval(update, BEARING_REFRESH_MS);
     }
 
-    start().catch((error) => {
+    start(noradId, observer).catch((error: unknown) => {
       if (!active) return;
-      setDataState(
+      const message =
         error instanceof Error
           ? error.message
-          : "Satellite bearings unavailable.",
-      );
-      setLocationBlocked(isPermissionBlocked(error));
+          : "Satellite bearings unavailable.";
+      setTracked({
+        id: noradId,
+        name: null,
+        bearing: null,
+        riseAt: null,
+        dataState: message,
+        error: message,
+      });
     });
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [noradId]);
+  }, [noradId, observer]);
 
-  return { bearing, targetName, dataState, locationBlocked };
+  // Keyed by id so the previous satellite never shows under the new choice.
+  const own = tracked?.id === noradId ? tracked : null;
+  return {
+    bearing: own?.bearing ?? null,
+    name: noradId === ISS_ID ? "ISS" : (own?.name ?? null),
+    riseAt: own?.riseAt ?? null,
+    dataState: own?.dataState ?? "Retrieving orbit and GPS…",
+    error: own?.error ?? null,
+  };
 }

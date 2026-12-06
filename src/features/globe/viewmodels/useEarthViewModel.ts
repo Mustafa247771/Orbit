@@ -1,12 +1,11 @@
-import { satelliteDetails } from "@/core/orbit/details";
-import { eciAxesToScene } from "@/core/orbit/frames";
-import { createSunDirectionSampler } from "@/core/orbit/sun";
+import { geodeticToScene } from "@/core/orbit/frames";
 import type { Vec3 } from "@/core/orbit/types";
 import {
   OBJECT_LABELS,
   type CatalogueObject,
 } from "@/core/satellites/catalogueTypes";
 import {
+  CATALOGUE_MODES,
   matchesMode,
   type CatalogueMode,
 } from "@/core/satellites/catalogueFilters";
@@ -14,23 +13,28 @@ import {
   satelliteFamily,
   type SatelliteFamily,
 } from "@/core/satellites/family";
-import { gstime } from "satellite.js";
 import { OrbitCatalogue } from "@/core/satellites/OrbitCatalogue";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useDevicePreferences, useReduceMotion } from "@/core/preferences";
-import { formatDetails, type SatelliteDetailsView } from "./formatDetails";
+import { useCallback, useMemo } from "react";
+import { useDevicePreferences } from "@/viewmodels/useDevicePreferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
+import type { SatelliteDetailsView } from "./formatDetails";
 import { useCatalogue } from "./useCatalogue";
 import { useGlobeMenu } from "./useGlobeMenu";
-import { useGlobeShortcuts } from "./useGlobeShortcuts";
 import { useObjectSearch } from "./useObjectSearch";
 import { useOrbitPaths } from "./useOrbitPaths";
 import { useGlobeDate } from "./useGlobeDate";
+import { useSceneState } from "./useSceneState";
+import { useSelection } from "./useSelection";
 import { useTracking } from "./useTracking";
 import { useUserLocation } from "./useUserLocation";
+import { useUtcClock } from "./useUtcClock";
+import { useVisibleObjects } from "./useVisibleObjects";
 
 export type { SatelliteDetailsView, SatelliteFamily, Vec3 };
+export type { FocusedState, SolarBodyState } from "./useSceneState";
 
-const DETAILS_REFRESH_MS = 1000;
+// A little above the surface, so the marker is not buried in the Earth.
+const USER_MARKER_RADIUS = 1.004;
 
 function summary({ id, name, kind }: CatalogueObject) {
   return { id, name, kind, family: satelliteFamily(name) };
@@ -60,9 +64,13 @@ export function useEarthViewModel() {
   const { units } = useDevicePreferences();
   const reduceMotion = useReduceMotion();
   const getDate = useGlobeDate(reduceMotion);
+  const utcTime = useUtcClock();
   const userLocation = useUserLocation();
-  const sampleSun = useMemo(() => createSunDirectionSampler(60_000), []);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const userMarker = useMemo(
+    () =>
+      userLocation ? geodeticToScene(userLocation, USER_MARKER_RADIUS) : null,
+    [userLocation],
+  );
 
   const objects = useMemo(
     () => data.catalogue?.objects ?? [],
@@ -73,29 +81,29 @@ export function useEarthViewModel() {
     () => new Set(data.catalogue?.brightIds ?? []),
     [data.catalogue],
   );
-  const visibleObjects = useMemo(
-    () =>
-      objects.filter((item) =>
-        matchesMode(item.id, mode, trackedIds, brightIds),
-      ),
-    [objects, mode, trackedIds, brightIds],
-  );
-
+  const visibleObjects = useVisibleObjects(objects, mode, trackedIds, brightIds);
   const visibleSummaries = useMemo(
     () => visibleObjects.map(summary),
     [visibleObjects],
+  );
+
+  const { selectedId, details, selectSatellite, clearSelection } = useSelection(
+    catalogue,
+    getDate,
+    units,
   );
   const selected = useMemo(() => {
     const item = selectedId === null ? null : catalogue.objects.get(selectedId);
 
     return item ? summary(item) : null;
   }, [selectedId, catalogue]);
-  const shortcuts = useGlobeShortcuts({
-    signedIn: menu.canAccessMenu,
-    menuOpen: menu.menuOpen,
-    hasSelection: selected !== null,
-    openLogin: menu.openLogin,
-  });
+  // The corner shortcuts step aside for the star menu and a selected object.
+  const quickActionsHidden = menu.menuOpen || selected !== null;
+  // Only a satellite gets its own 3D model; its dot is hidden while it shows.
+  const focusedPayload =
+    selected?.kind === "payload"
+      ? { id: selected.id, family: selected.family }
+      : null;
 
   const orbitPaths = useOrbitPaths(
     catalogue,
@@ -113,52 +121,7 @@ export function useEarthViewModel() {
     return visibleSummaries;
   }, [visibleSummaries, selected]);
 
-  const [details, setDetails] = useState<SatelliteDetailsView | null>(null);
-
-  const detailsFor = useCallback(
-    (id: number) => {
-      const satellite = catalogue.get(id);
-      const raw = satellite ? satelliteDetails(satellite, getDate()) : null;
-
-      return raw ? formatDetails(raw, units) : null;
-    },
-    [catalogue, units, getDate],
-  );
-
-  const selectSatellite = useCallback(
-    (id: number) => {
-      setSelectedId(id);
-      setDetails(detailsFor(id));
-    },
-    [detailsFor],
-  );
-
-  const clearSelection = useCallback(() => {
-    setSelectedId(null);
-    setDetails(null);
-  }, []);
-
-  useEffect(() => {
-    if (selectedId === null) return;
-
-    const timer = setInterval(
-      () => setDetails(detailsFor(selectedId)),
-      DETAILS_REFRESH_MS,
-    );
-
-    return () => clearInterval(timer);
-  }, [selectedId, detailsFor]);
-
-  const getSunDirection = useCallback(
-    () => eciAxesToScene(sampleSun(getDate())),
-    [sampleSun, getDate],
-  );
-  const getEarthRotation = useCallback(() => gstime(getDate()), [getDate]);
-
-  const getSatelliteState = useCallback(
-    (id: number, date: Date) => catalogue.sceneState(id, date),
-    [catalogue],
-  );
+  const scene = useSceneState(catalogue, getDate);
 
   const changeMode = useCallback(
     async (mode: CatalogueMode) => {
@@ -188,27 +151,27 @@ export function useEarthViewModel() {
 
   return {
     reduceMotion,
-    userLocation,
+    utcTime,
+    userMarker,
     satellites,
     orbitPaths,
-    getSunDirection,
-    getEarthRotation,
-    orbitCatalogue: catalogue,
+    ...scene,
     selectedId,
     selected,
+    focusedPayload,
     selectSatellite,
     clearSelection,
     details,
     ...menu,
-    ...shortcuts,
+    quickActionsHidden,
     getDate,
     satelliteStatus,
     satelliteError,
     refreshing,
     retrySatellites,
     retryTracking,
-    getSatelliteState,
     catalogueMode: mode,
+    modeOptions: CATALOGUE_MODES,
     preferencesLoaded,
     preferenceError,
     trackingNotice,

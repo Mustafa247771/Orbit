@@ -3,40 +3,38 @@ import { StateMessage } from "@/components/ui/StateMessage";
 
 type FeedStatusProps = {
   loading: boolean;
-  empty: boolean;
-  offline: boolean;
+  offlineNotice: string | null;
   error: string | null;
-  emptyMessage: string;
+  emptyMessage: string | null;
+  savedNotice: string | null;
   onRetry: () => void;
 };
 
 export function FeedStatus({
   loading,
-  empty,
-  offline,
+  offlineNotice,
   error,
   emptyMessage,
+  savedNotice,
   onRetry,
 }: FeedStatusProps) {
   return (
     <>
-      {offline ? (
+      {offlineNotice ? (
         <FormMessage tone="gold" className="mx-5 mt-4">
-          {empty
-            ? "Offline. Check your connection and try again."
-            : "Offline, showing saved posts."}
+          {offlineNotice}
         </FormMessage>
       ) : null}
       {loading ? <StateMessage loading message="Finding sightings…" /> : null}
-      {!loading && error ? (
+      {error ? (
         <StateMessage title="Community unavailable" message={error} onRetry={onRetry} />
       ) : null}
-      {!loading && empty && !error ? (
+      {emptyMessage ? (
         <StateMessage title="Your shared sky" message={emptyMessage} />
       ) : null}
-      {!loading && empty && offline ? (
+      {savedNotice ? (
         <FormMessage tone="muted" className="mx-5 mt-3">
-          No saved posts for this feed yet.
+          {savedNotice}
         </FormMessage>
       ) : null}
     </>

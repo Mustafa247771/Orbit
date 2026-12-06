@@ -8,7 +8,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import colors from "@/theme/colors";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);

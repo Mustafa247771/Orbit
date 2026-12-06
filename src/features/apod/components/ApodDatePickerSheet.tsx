@@ -6,7 +6,6 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { FIRST_APOD_DATE } from "../model/apodDates";
 import { useApodDatePickerViewModel } from "../viewmodels/useApodDatePickerViewModel";
 import { DayChip } from "./DayChip";
 
@@ -81,16 +80,13 @@ function DatePickerContent({
         </View>
         {picker.weeks.map((week, index) => (
           <View key={`${picker.month}-${index}`} className="flex-row">
-            {week.map((date, day) => (
-              <View key={date ?? `blank-${day}`} className="min-w-0 flex-1">
-                {date ? (
-                  <DayChip
-                    date={date}
-                    today={today}
-                    selected={date === selected}
-                    disabled={date < FIRST_APOD_DATE || date > today}
-                    onPress={() => picker.pick(date)}
-                  />
+            {week.map((day, column) => (
+              <View
+                key={day?.date ?? `blank-${column}`}
+                className="min-w-0 flex-1"
+              >
+                {day ? (
+                  <DayChip day={day} onPress={() => picker.pick(day.date)} />
                 ) : (
                   <View className="h-11" />
                 )}
@@ -98,7 +94,7 @@ function DatePickerContent({
             ))}
           </View>
         ))}
-        <Label>{`Archive begins ${FIRST_APOD_DATE}`}</Label>
+        <Label>{picker.archiveNote}</Label>
       </View>
     </ScrollView>
   );

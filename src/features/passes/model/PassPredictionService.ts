@@ -21,6 +21,8 @@ export type PredictedPass = {
   sunlit: boolean;
   opticallyVisible: boolean;
   reason: string;
+  visibleFrom: number | null;
+  visibleUntil: number | null;
 };
 
 /** Samples SGP4 positions every minute for seven days. Times are approximate. */
@@ -43,6 +45,10 @@ export function predictPasses(
     startAz: number;
     endAz: number;
     peakPosition: Vec3;
+    visibleFrom: number | null;
+    visibleUntil: number | null;
+    visiblePeak: number;
+    visibleCloud: number | null;
   } | null = null;
 
   for (let at = now; at <= until + step; at += step) {
@@ -57,6 +63,10 @@ export function predictPasses(
           startAz: bearing.azimuth,
           endAz: bearing.azimuth,
           peakPosition: bearing.position,
+          visibleFrom: null,
+          visibleUntil: null,
+          visiblePeak: -Infinity,
+          visibleCloud: null,
         };
       current.endAz = bearing.azimuth;
       if (bearing.elevation > current.peak) {
@@ -64,12 +74,25 @@ export function predictPasses(
         current.peakAt = at;
         current.peakPosition = bearing.position;
       }
+      const cloud = cloudsAt(forecast, at);
+      if (
+        cloud !== null &&
+        cloud <= maxCloud &&
+        sunAltitude(location, new Date(at)) <= -6 &&
+        isSunlit(bearing.position, sunDirectionEci(new Date(at)), 6378.137)
+      ) {
+        current.visibleFrom ??= at;
+        current.visibleUntil = at;
+        if (bearing.elevation > current.visiblePeak) {
+          current.visiblePeak = bearing.elevation;
+          current.visibleCloud = cloud;
+        }
+      }
     } else if (current) {
+      const visible = current.visibleFrom !== null;
       const sunlit = isSunlit(current.peakPosition, sunDirectionEci(new Date(current.peakAt)), 6378.137);
       const cloud = cloudsAt(forecast, current.peakAt);
       const dark = sunAltitude(location, new Date(current.peakAt)) <= -6;
-      const optical =
-        dark && sunlit && cloud !== null && cloud <= maxCloud;
       const reason =
         [
           !dark ? "Sky too bright" : null,
@@ -81,7 +104,7 @@ export function predictPasses(
               : null,
         ]
           .filter(Boolean)
-          .join(" · ") || "Predicted viewing conditions are favorable";
+          .join(" · ");
       results.push({
         id: `${satellite.id}-${current.startAt}`,
         startAt: current.startAt,
@@ -90,10 +113,12 @@ export function predictPasses(
         peakElevation: current.peak,
         direction: `${cardinalDirection(current.startAz)} → ${cardinalDirection(current.endAz)}`,
         durationMinutes: Math.max(1, Math.round((at - current.startAt) / step)),
-        cloudPercent: cloud,
-        sunlit,
-        opticallyVisible: optical,
-        reason,
+        cloudPercent: visible ? current.visibleCloud : cloud,
+        sunlit: visible || sunlit,
+        opticallyVisible: visible,
+        reason: visible ? "Predicted viewing conditions are favorable" : reason,
+        visibleFrom: current.visibleFrom,
+        visibleUntil: current.visibleUntil,
       });
       current = null;
     }

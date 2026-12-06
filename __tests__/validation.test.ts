@@ -32,7 +32,7 @@ describe("display name", () => {
 });
 
 describe("auth form", () => {
-  const fields = { email: "", password: "", confirmPassword: "" };
+  const fields = { name: "Ada", email: "", password: "", confirmPassword: "" };
 
   it("asks for a valid email on every form", () => {
     expect(validateAuthForm("login", fields).email).toBe("Enter your email address.");
@@ -47,8 +47,29 @@ describe("auth form", () => {
     expect(validateAuthForm("reset", { ...fields, email })).toEqual({});
   });
 
+  it("asks for a name at signup only", () => {
+    const filled = {
+      name: "  ",
+      email: "observer@example.com",
+      password: "orbit-123",
+      confirmPassword: "orbit-123",
+    };
+    expect(validateAuthForm("signup", filled).name).toBe("Your name cannot be empty.");
+    expect(validateAuthForm("signup", { ...filled, name: "a".repeat(41) }).name).toBe(
+      "Your name must be 40 characters or fewer.",
+    );
+    expect(validateAuthForm("login", filled)).toEqual({});
+    expect(validateAuthForm("reset", filled)).toEqual({});
+    expect(validateAuthForm("signup", { ...filled, name: "Ada" })).toEqual({});
+  });
+
   it("asks signup to confirm the password and match it", () => {
-    const base = { email: "observer@example.com", password: "orbit-123", confirmPassword: "" };
+    const base = {
+      name: "Ada",
+      email: "observer@example.com",
+      password: "orbit-123",
+      confirmPassword: "",
+    };
     expect(validateAuthForm("signup", base).confirmPassword).toBe("Confirm your password.");
     expect(validateAuthForm("signup", { ...base, confirmPassword: "other" }).confirmPassword).toBe(
       "Your passwords do not match.",

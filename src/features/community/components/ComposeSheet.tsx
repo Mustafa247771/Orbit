@@ -7,13 +7,16 @@ import { Label } from "@/components/ui/Label";
 import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { CAPTION_MAX, type PostErrors } from "../model/postValidation";
+import type { PostErrors } from "../model/postValidation";
+import type { CounterView } from "../viewmodels/communityViews";
 
 const OBJECTS = ["ISS", "Starlink train", "Moon", "Planet"];
 
 type ComposeSheetProps = {
   visible: boolean;
   caption: string;
+  captionCounter: CounterView;
+  locationNotice: string | null;
   objectName: string;
   photoUri: string | null;
   photosAvailable: boolean;
@@ -34,6 +37,8 @@ type ComposeSheetProps = {
 export function ComposeSheet({
   visible,
   caption,
+  captionCounter,
+  locationNotice,
   objectName,
   photoUri,
   photosAvailable,
@@ -95,9 +100,7 @@ export function ComposeSheet({
           multiline
           autoCapitalize="sentences"
         />
-        <Label
-          tone={caption.trim().length > CAPTION_MAX ? "danger" : "muted"}
-        >{`${caption.trim().length}/${CAPTION_MAX}`}</Label>
+        <Label tone={captionCounter.over ? "danger" : "muted"}>{captionCounter.text}</Label>
         {photosAvailable ? (
           <View className="gap-3">
             {photoUri ? (
@@ -135,6 +138,7 @@ export function ComposeSheet({
             </View>
           </View>
         ) : null}
+        <FormMessage tone="muted">{locationNotice}</FormMessage>
         <FormMessage>{error}</FormMessage>
         <OpenSettingsButton blocked={errorBlocked} />
         <FormMessage tone="muted">

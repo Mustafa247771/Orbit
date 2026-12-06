@@ -2,12 +2,17 @@ import "./helpers/register-source-aliases.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test, { afterEach, beforeEach, mock } from "node:test";
-const { getDay, getRange, resetApiPause } =
+const { API_TIMEOUT_MS, getDay, getRange, resetApiPause } =
   await import("../src/features/apod/model/ApodService.ts");
 const { emptyApodCache, freshEntry, mergeEntries, parseCache } =
   await import("../src/features/apod/model/apodCache.ts");
-const { decodeEntities, isPlaceholderEntry, parseApodPage, parseApodPosts } =
-  await import("../src/features/apod/model/apodPageParsing.ts");
+const {
+  decodeEntities,
+  isPlaceholderEntry,
+  parseApodPage,
+  parseApodPost,
+  parseApodPosts,
+} = await import("../src/features/apod/model/apodPageParsing.ts");
 
 const originalFetch = globalThis.fetch;
 beforeEach(() => {
@@ -40,7 +45,7 @@ const placeholder = (date) => ({
 });
 
 // Answers the NASA API and the NASA pages from memory, and records what was asked.
-// `api` may also be "hang" (never answers, so the 10 s timer decides) or "offline".
+// `api` may also be "hang" (never answers, so its timer decides) or "offline".
 function mockFetch({ api, site = posts, siteStatus = 200 }) {
   const calls = [];
   globalThis.fetch = async (url) => {
@@ -60,8 +65,8 @@ const apiCalls = (calls) =>
 const siteCalls = (calls) =>
   calls.filter((url) => url.includes("science.nasa.gov")).length;
 
-// Runs the 10 s API timeout of a request that was just started.
-const expireApi = () => mock.timers.tick(10_000);
+// Runs the API timeout of a request that was just started.
+const expireApi = () => mock.timers.tick(API_TIMEOUT_MS);
 
 // A dropped connection is retried once after a short pause.
 async function skipRetryPause() {
@@ -128,18 +133,55 @@ test("getRange: a slow API falls back to the NASA pages and is skipped afterward
   assert.equal(apiCalls(calls), 1);
 });
 
-test("getDay: no connection is reported without asking the NASA pages or pausing the API", async () => {
+test("getDay: an unreachable API falls back to the NASA page without being paused", async () => {
   const calls = mockFetch({ api: "offline" });
   for (const asked of [2, 4]) {
-    const pending = assert.rejects(
-      getDay("2026-11-10"),
-      (error) => error.code === "network",
-    );
+    const pending = getDay("2026-11-10");
     await skipRetryPause();
-    await pending;
+    assert.equal((await pending).title, "Saturn Behind the Moon");
     assert.equal(apiCalls(calls), asked);
   }
+  assert.equal(siteCalls(calls), 2);
+});
+
+test("getRange: an unreachable API falls back to the NASA pages", async () => {
+  mockFetch({ api: "offline" });
+  const pending = getRange("2026-10-18", "2026-11-10");
+  await skipRetryPause();
+  assert.equal((await pending).length, 3);
+});
+
+test("getDay and getRange: no API and failing pages are reported as no connection", async () => {
+  mockFetch({ api: "offline", siteStatus: 500 });
+  for (const load of [
+    () => getDay("2026-11-10"),
+    () => getRange("2026-10-18", "2026-11-10"),
+  ]) {
+    const pending = assert.rejects(load(), (error) => error.code === "network");
+    await skipRetryPause();
+    await pending;
+  }
+});
+
+test("getDay: the API gets less time than the NASA pages", async () => {
+  assert.ok(API_TIMEOUT_MS < 10_000);
+  const calls = mockFetch({ api: "hang" });
+  const pending = getDay("2026-11-10");
+  mock.timers.tick(API_TIMEOUT_MS - 1);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(siteCalls(calls), 0);
+  mock.timers.tick(1);
+  assert.equal((await pending).title, "Saturn Behind the Moon");
+});
+
+test("getRange: the NASA pages are searched for APOD posts, newest first", async () => {
+  const calls = mockFetch({ api: { status: 500, body: {} } });
+  await getRange("2026-10-18", "2026-11-10");
+  const site = calls.find((url) => url.includes("science.nasa.gov"));
+  const query = new URL(site).searchParams;
+  assert.equal(query.get("search"), "APOD");
+  assert.equal(query.get("orderby"), "date");
+  assert.equal(query.get("order"), "desc");
 });
 
 test("getDay: when the NASA pages fail too, the slow API's timeout is what is reported", async () => {
@@ -257,6 +299,60 @@ test("parseApodPage: needs a title, and falls back to the given picture", () => 
   assert.equal(day.imageUrl, "https://example.com/a.jpg");
   assert.equal(day.pageUrl, "https://apod.nasa.gov/apod/ap240102.html");
   assert.equal(parseApodPage("<h1>Title</h1>", "2024-13-45"), null);
+});
+
+const explain = (body) =>
+  parseApodPage(
+    `<div class="media-detail-hero"><h1>T</h1><p class="media-detail-hero__description"><strong>Explanation:</strong> ${body}</p>`,
+    "2024-01-02",
+    { fallbackImage: "https://example.com/a.jpg" },
+  ).explanation;
+// Prose of a given length, ending in a full stop.
+const prose = (length) => "x".repeat(length - 1) + ".";
+
+test("explanation: the teaser for tomorrow is cut, with either apostrophe", () => {
+  const { explanation } = byDate("2026-11-10");
+  assert.match(explanation, /will be in 2031.$/);
+  assert.doesNotMatch(explanation, /Tomorrow/);
+  assert.equal(explain("Text.<br /> <br /><b>Tomorrow's picture: </b>x"), "Text.");
+  assert.equal(explain("Text.<br>Tomorrow&#8217;s Picture: x"), "Text.");
+});
+
+test("explanation: footer paragraphs are cut", () => {
+  const text = prose(300);
+  for (const footer of [
+    'Jigsaw Galaxy: <a href="#">Astronomy Puzzle of the Day</a> <br />',
+    "Your Sky Surprise: What picture did APOD feature on your birthday?",
+    "Growing Gallery: Comet R3 in 2026",
+  ])
+    assert.equal(explain(`${text}<br /><br /> ${footer}`), text);
+  assert.equal(explain(`${text}<br><br>APOD ${prose(500)}`), text);
+  assert.equal(explain(`${text}<br><br>Gallery<br><br>${prose(500)}`), text);
+});
+
+test("explanation: a long second paragraph and the rest of a poem are kept", () => {
+  const first = prose(300);
+  const second = prose(600);
+  assert.equal(
+    explain(`${first}<br><br>${second}<br><br>Tomorrow&#8217;s picture: x`),
+    `${first} ${second}`,
+  );
+  assert.equal(
+    explain("Tycho! Tycho! burning bright<br><br>In the distant deep dark skies"),
+    "Tycho! Tycho! burning bright In the distant deep dark skies",
+  );
+});
+
+test("parseApodPost: other NASA articles are rejected", () => {
+  const post = posts[0];
+  const link = "https://science.nasa.gov/image-article/codex/";
+  assert.equal(
+    parseApodPost({ ...post, link, title: { rendered: "CODEX" } }),
+    null,
+  );
+  // Either mark of an APOD post is enough.
+  assert.ok(parseApodPost({ ...post, link }));
+  assert.ok(parseApodPost({ ...post, title: { rendered: "Saturn" } }));
 });
 
 test("decodeEntities: named and numeric entities, unknown ones stay as written", () => {

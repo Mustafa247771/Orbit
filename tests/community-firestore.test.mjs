@@ -12,6 +12,7 @@ export const arrayRemove = unused, arrayUnion = unused, documentId = unused,
   getCountFromServer = unused, limit = unused, orderBy = unused,
   query = unused, startAfter = unused, updateDoc = unused, where = unused,
   setDoc = unused, deleteDoc = unused;
+export const collectionGroup = unused, getDocsFromServer = unused;
 export class Timestamp {}
 export const serverTimestamp = () => "server-time";
 export const increment = (value) => ({ increment: value });
@@ -52,11 +53,16 @@ beforeEach(() => {
       delete: (ref) => writes.push({ type: "delete", ref }),
       commit: async () => writes.push({ type: "commit" }),
     }),
-    transaction: { get, set: (ref, data) => writes.push({ ref, data }) },
+    transaction: {
+      get,
+      set: (ref, data) => writes.push({ type: "set", ref, data }),
+      update: (ref, data) => writes.push({ type: "update", ref, data }),
+      delete: (ref) => writes.push({ type: "delete", ref }),
+    },
   };
 });
 
-test("creating and deleting comments pin each counter batch to its comment id", async () => {
+test("creating and deleting comments pin each counter write to its comment id", async () => {
   await addComment("post", { uid: "me" }, " Comment ");
   assert.equal(writes[0].ref.path, "posts/post/comments/new-comment");
   assert.equal(writes[0].data.text, "Comment");
@@ -64,7 +70,7 @@ test("creating and deleting comments pin each counter batch to its comment id", 
     commentCount: { increment: 1 },
     lastCommentId: "new-comment",
   });
-  assert.equal(writes[2].type, "commit");
+  assert.equal(writes.length, 2);
   writes.length = 0;
   exists = true;
   await deleteComment("post", "old-comment");
@@ -73,7 +79,7 @@ test("creating and deleting comments pin each counter batch to its comment id", 
     commentCount: { increment: -1 },
     lastDeletedCommentId: "old-comment",
   });
-  assert.equal(writes[2].type, "commit");
+  assert.equal(writes.length, 2);
 });
 
 test("reports use a transaction to distinguish new, duplicate, and denied submissions", async () => {

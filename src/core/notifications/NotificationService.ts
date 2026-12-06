@@ -70,6 +70,13 @@ export type NotificationAccess = {
   blocked: boolean;
 };
 
+/** The same answer as requestNotificationAccess, without ever prompting. */
+export async function notificationAccess(): Promise<NotificationAccess> {
+  const permission = await getPermissionsAsync();
+  const allowed = isAllowed(permission);
+  return { allowed, blocked: !allowed && !permission.canAskAgain };
+}
+
 /** Prompts for permission when it can still be asked; resolves whether reminders may show. */
 export async function requestNotificationAccess(): Promise<NotificationAccess> {
   await prepareChannel();

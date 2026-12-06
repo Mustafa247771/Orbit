@@ -64,7 +64,13 @@ describe("StateMessage", () => {
 describe("CaptionField", () => {
   it("shows the character counter and the error text", async () => {
     await render(
-      <CaptionField value="Bright" onChange={jest.fn()} error="A caption must be at least 3 characters." />,
+      <CaptionField
+        value="Bright"
+        counter="6/500"
+        maxLength={500}
+        onChange={jest.fn()}
+        error="A caption must be at least 3 characters."
+      />,
     );
 
     expect(screen.getByText("6/500")).toBeTruthy();
@@ -73,7 +79,9 @@ describe("CaptionField", () => {
 
   it("reports typed text", async () => {
     const onChange = jest.fn();
-    await render(<CaptionField value="" onChange={onChange} error={null} />);
+    await render(
+      <CaptionField value="" counter="0/500" maxLength={500} onChange={onChange} error={null} />,
+    );
 
     await fireEvent.changeText(screen.getByLabelText("Observation caption"), "Fast and bright");
 

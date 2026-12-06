@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { communityErrorMessage } from "../model/communityErrors";
 import type { CommunityPost, FeedScope } from "../model/communityTypes";
@@ -165,12 +165,50 @@ export function useFeedPages({
     [update],
   );
 
+  // A star, a delete or a new comment count belongs to every tab holding the post.
+  const editPosts = useCallback(
+    (change: (posts: CommunityPost[]) => CommunityPost[]) =>
+      setStates((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([name, before]) => [
+            name,
+            { ...before, posts: change(before.posts) },
+          ]),
+        ),
+      ),
+    [],
+  );
+  // A new post may belong in other tabs too: they load again when next shown.
+  const staleOtherTabs = useCallback(
+    () =>
+      setStates((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([name, before]) => [
+            name,
+            name === scope ? before : { ...before, updatedAt: 0 },
+          ]),
+        ),
+      ),
+    [scope],
+  );
+
+  // The focus effect reads these through a ref: if it followed `state`, every star or
+  // delete older than a minute would reload the feed and drop the later pages.
+  const latest = useRef({ state, run });
+  useLayoutEffect(() => {
+    latest.current = { state, run };
+  });
+
   useFocusEffect(
     useCallback(() => {
-      if (state.busy && state.queryKey === key) return;
-      if (state.queryKey !== key || Date.now() - state.updatedAt >= STALE_MS)
-        void run("load");
-    }, [state, key, run]),
+      const { state: shown, run: start } = latest.current;
+      if (shown.busy && shown.queryKey === key) return;
+      if (shown.queryKey !== key || Date.now() - shown.updatedAt >= STALE_MS)
+        void start("load");
+      // `uid`, `ready` and `followingError` are not read here, but a change in any of them
+      // must run the check again.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [uid, key, ready, followingError]),
   );
 
   useEffect(() => {
@@ -191,6 +229,8 @@ export function useFeedPages({
       error: followingError ?? state.error,
     },
     setPosts,
+    editPosts,
+    staleOtherTabs,
     setError,
     refresh: () => void run("refresh"),
     loadMore: () => {

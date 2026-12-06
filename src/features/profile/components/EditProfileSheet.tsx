@@ -5,10 +5,10 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { NAME_MAX } from "../model/profileValidation";
 
 type EditProfileSheetProps = {
   visible: boolean;
+  nameMax: number;
   name: string;
   email: string;
   fieldError: string | null;
@@ -21,6 +21,7 @@ type EditProfileSheetProps = {
 
 export function EditProfileSheet({
   visible,
+  nameMax,
   name,
   email,
   fieldError,
@@ -46,7 +47,7 @@ export function EditProfileSheet({
           error={fieldError ?? undefined}
           autoCapitalize="words"
           autoComplete="name"
-          maxLength={NAME_MAX}
+          maxLength={nameMax}
           returnKeyType="done"
           onSubmitEditing={onSave}
         />

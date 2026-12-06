@@ -1,4 +1,4 @@
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -7,7 +7,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { StateMessage } from "@/components/ui/StateMessage";
-import type { NotificationView } from "../model/communityViews";
+import type { NotificationView } from "../viewmodels/communityViews";
 
 type NotificationsSheetProps = {
   visible: boolean;
@@ -15,6 +15,8 @@ type NotificationsSheetProps = {
   loading: boolean;
   error: string | null;
   onClose: () => void;
+  /** Shows the post an alert is about. */
+  onOpen: (postId: string) => void;
   onMarkAllRead: () => void;
   onClear: (id: string) => void;
   onClearAll: () => void;
@@ -26,6 +28,7 @@ export function NotificationsSheet({
   loading,
   error,
   onClose,
+  onOpen,
   onMarkAllRead,
   onClear,
   onClearAll,
@@ -72,14 +75,22 @@ export function NotificationsSheet({
         {items.map((item) => (
           <View key={item.id} className="flex-row items-center gap-3">
             <Avatar initials={item.actor.initials} size={36} />
-            <View className="flex-1 gap-1">
+            <Pressable
+              className="flex-1 gap-1"
+              disabled={!item.postId}
+              accessibilityRole={item.postId ? "button" : undefined}
+              accessibilityHint={item.postId ? "Opens the post" : undefined}
+              onPress={() => {
+                if (item.postId) onOpen(item.postId);
+              }}
+            >
               <Text
                 className={`text-sm leading-5 ${item.read ? "text-muted" : "text-ink"}`}
               >
                 {item.text}
               </Text>
               <Label>{item.ago}</Label>
-            </View>
+            </Pressable>
             {item.read ? null : (
               <View
                 accessibilityLabel="Unread"

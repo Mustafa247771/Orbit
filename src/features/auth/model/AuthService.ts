@@ -64,12 +64,20 @@ export function observeAuthState(
 export async function createAccount(
   email: string,
   password: string,
+  name: string,
 ): Promise<AuthUser> {
   const result = await createUserWithEmailAndPassword(
     getFirebaseAuth(),
     email.trim(),
     password,
   );
+  try {
+    await updateProfile(result.user, { displayName: name.trim() });
+  } catch {
+    // The account already exists, so this must not read as a failed sign-up.
+    // The name can still be set from Profile.
+    if (__DEV__) console.warn("The display name could not be saved at sign-up.");
+  }
 
   return toAuthUser(result.user);
 }

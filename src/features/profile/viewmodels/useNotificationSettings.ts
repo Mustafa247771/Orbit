@@ -1,4 +1,4 @@
-import { useBlockableError } from "@/core/errors/useBlockableError";
+import { useBlockableError } from "@/viewmodels/useBlockableError";
 import { requestNotificationAccess } from "@/core/notifications/NotificationService";
 import {
   DEFAULT_ACCOUNT_SETTINGS,
@@ -26,7 +26,8 @@ export function useNotificationSettings() {
     setError(null);
     try {
       const access = value ? await requestNotificationAccess() : { allowed: true, blocked: false };
-      updateSettings({ notifications: { [key]: value && access.allowed } });
+      // The switch is the account's choice; this phone's refusal is only reported.
+      updateSettings({ notifications: { [key]: value } });
       if (!access.allowed) setError(PERMISSION_OFF, access.blocked);
     } catch {
       // The choice is still saved: delivery re-checks permission before anything is shown.

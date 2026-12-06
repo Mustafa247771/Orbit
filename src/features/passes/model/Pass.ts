@@ -1,4 +1,4 @@
-export type PassQuality = "Good" | "Fair" | "Unknown";
+export type PassQuality = "Good" | "Not visible" | "Unknown";
 
 /** One predicted pass over the observer's location. */
 export type Pass = {
@@ -19,4 +19,11 @@ export type NextPass = {
   visible: string;
   maxElevation: string;
   clouds: string;
+};
+
+/** The details sheet for one predicted pass. */
+export type PassDetails = {
+  title: string;
+  rows: { label: string; value: string }[];
+  reason: string;
 };

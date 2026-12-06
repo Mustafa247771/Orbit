@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 
 import { isPermissionBlocked } from "@/core/errors/permissionBlocked";
-import { useBlockableError } from "@/core/errors/useBlockableError";
+import { useBlockableError } from "@/viewmodels/useBlockableError";
+import { formatCoordinates } from "@/core/location/location";
 import { currentPlace, searchPlaces, type Place } from "../model/LocationService";
-import { MAX_LOCATIONS, PROFILE_NOT_READY } from "../model/Profile";
+import {
+  MAX_LOCATIONS,
+  PROFILE_LOAD_FAILED,
+  PROFILE_NOT_READY,
+  PROFILE_SAVE_FAILED,
+} from "../model/Profile";
 import {
   PLACE_NAME_MAX,
+  SEARCH_QUERY_MAX,
   validateLocationInput,
   validateSearchQuery,
 } from "../model/profileValidation";
 import { addLocation } from "../model/savedLocations";
 import { useAccountProfile } from "./ProfileProvider";
+import { PLACE_NAME_HINT, placesLimitText, placeViews } from "./profileViews";
 
 export type LocationsBusy = "locating" | "searching" | "saving" | null;
 
@@ -45,8 +53,8 @@ export function useLocationsViewModel() {
   }
 
   function readyToAdd() {
-    if (!account.profile) {
-      setError(PROFILE_NOT_READY);
+    if (!account.profile || account.loadFailed) {
+      setError(account.loadFailed ? PROFILE_LOAD_FAILED : PROFILE_NOT_READY);
       return false;
     }
     if (locations.length >= MAX_LOCATIONS) {
@@ -170,11 +178,14 @@ export function useLocationsViewModel() {
     const saved = await account.setLocations(addLocation(locations, input, id));
     if (request.current !== token) return;
     changeBusy(null);
+    // The sheet covers the page, so the failure has to show inside it.
     if (saved) setAddVisible(false);
+    else setError(PROFILE_SAVE_FAILED);
   }
 
   return {
-    locations,
+    places: placeViews(locations),
+    limitText: placesLimitText(locations.length),
     canAdd,
     error,
     openAdd,
@@ -183,11 +194,22 @@ export function useLocationsViewModel() {
       visible: addVisible,
       busy,
       query,
+      queryMax: SEARCH_QUERY_MAX,
       queryError,
-      results,
+      results: results.map((place, index) => ({
+        key: String(index),
+        name: place.name,
+        coordinates: formatCoordinates(place),
+        selected: place === pickedPlace,
+      })),
       searched,
-      pickedPlace,
+      pickedPlace: pickedPlace && {
+        name: pickedPlace.name,
+        coordinates: formatCoordinates(pickedPlace),
+      },
       name,
+      nameMax: PLACE_NAME_MAX,
+      nameHint: PLACE_NAME_HINT,
       nameError,
       error,
       errorBlocked,
@@ -195,7 +217,10 @@ export function useLocationsViewModel() {
       onUseCurrentLocation: useCurrentLocation,
       onChangeQuery: setQuery,
       onSearch: search,
-      onPickPlace: pickPlace,
+      onPickPlace: (key: string) => {
+        const place = results[Number(key)];
+        if (place) pickPlace(place);
+      },
       onChangeName: setName,
       onSave: save,
     },

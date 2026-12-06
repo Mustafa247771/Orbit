@@ -6,14 +6,15 @@ import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { Label } from "@/components/ui/Label";
 import { useApodImageViewModel } from "../viewmodels/useApodImageViewModel";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import colors from "@/theme/colors";
-import type { ApodEntry } from "../model/Apod";
+import type { CardView, StoryView } from "../viewmodels/apodViews";
 
 export type ApodDetailsProps = {
-  entry: ApodEntry;
-  archive: readonly ApodEntry[];
+  story: StoryView;
+  archive: readonly CardView[];
   savedCount: number;
+  savedText: string;
   onOpenStory: () => void;
   onSelectDay: (date: string) => void;
   onOpenSaved: () => void;
@@ -23,12 +24,12 @@ function ArchiveCard({
   entry,
   onSelect,
 }: {
-  entry: ApodEntry;
+  entry: CardView;
   onSelect: () => void;
 }) {
   const image = useApodImageViewModel();
   const reduceMotion = useReduceMotion();
-  const uri = entry.thumbnailUrl ?? entry.imageUrl;
+  const uri = entry.imageUri;
   return (
     <Pressable
       onPress={onSelect}
@@ -70,9 +71,10 @@ function ArchiveCard({
 }
 
 export function ApodDetails({
-  entry,
+  story,
   archive,
   savedCount,
+  savedText,
   onOpenStory,
   onSelectDay,
   onOpenSaved,
@@ -88,13 +90,11 @@ export function ApodDetails({
           About this discovery
         </Text>
         <Text selectable className="text-sm leading-6 text-haze">
-          {entry.explanation ||
-            "NASA has not supplied an explanation for this discovery."}
+          {story.explanation}
         </Text>
-        <Text
-          selectable
-          className="text-xs leading-5 text-muted"
-        >{`Credit: ${entry.copyright ?? "NASA / APOD"}`}</Text>
+        <Text selectable className="text-xs leading-5 text-muted">
+          {story.credit}
+        </Text>
         <Button
           label="Read the full story"
           variant="ghost"
@@ -113,7 +113,7 @@ export function ApodDetails({
         </Text>
         {archive.map((day) => (
           <ArchiveCard
-            key={`${day.date}-${day.thumbnailUrl ?? day.imageUrl}`}
+            key={day.key}
             entry={day}
             onSelect={() => onSelectDay(day.date)}
           />
@@ -130,7 +130,7 @@ export function ApodDetails({
           <Text className="font-display text-base text-ink">
             Saved discoveries
           </Text>
-          <Text className="text-xs text-muted">{`${savedCount} ${savedCount === 1 ? "discovery" : "discoveries"}`}</Text>
+          <Text className="text-xs text-muted">{savedText}</Text>
         </View>
         <Button
           label="View"

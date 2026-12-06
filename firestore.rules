@@ -140,6 +140,12 @@ service cloud.firestore {
       }
     }
 
+    // An observer may list their own comments across all posts, so deleting an
+    // account can remove them.
+    match /{path=**}/comments/{commentId} {
+      allow read: if signedIn() && resource.data.authorUid == request.auth.uid;
+    }
+
     // Community alerts live in the recipient's inbox. There is no backend (Spark plan),
     // so the observer who stars, comments or follows writes the alert from their own
     // client. The document id names the actor and the target, so repeating an action

@@ -1,12 +1,10 @@
-import {
-  SKY_BODIES,
-  solarBodyState,
-  type SkyBody,
-} from "@/core/orbit/solarSystem";
+import type { SkyBody } from "@/core/orbit/solarSystem";
 import { useTexture } from "@react-three/drei/native";
 import { useFrame } from "@react-three/fiber/native";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+
+import type { SolarBodyState } from "../viewmodels/useEarthViewModel";
 
 const MAPS: Record<SkyBody, number> = {
   Sun: require("@/assets/textures/sun.jpg"),
@@ -131,16 +129,18 @@ function buildBody(body: SkyBody, texture: THREE.Texture) {
 }
 
 type Props = {
-  getDate: () => Date;
+  bodies: readonly SkyBody[];
+  getBodyState: (body: SkyBody) => SolarBodyState;
 };
 
-function SkyPlanet({ body, getDate }: Props & { body: SkyBody }) {
+function SkyPlanet({
+  body,
+  getBodyState,
+}: Pick<Props, "getBodyState"> & { body: SkyBody }) {
   const texture = useTexture(MAPS[body] as unknown as string);
   const model = useMemo(() => buildBody(body, texture), [body, texture]);
 
   const root = useRef<THREE.Group>(null);
-  const cached = useRef<ReturnType<typeof solarBodyState> | null>(null);
-  const sampledAt = useRef(-Infinity);
 
   const x = useRef(new THREE.Vector3());
   const y = useRef(new THREE.Vector3());
@@ -165,17 +165,7 @@ function SkyPlanet({ body, getDate }: Props & { body: SkyBody }) {
     const group = root.current;
     if (!group) return;
 
-    const date = getDate();
-
-    if (
-      !cached.current ||
-      Math.abs(date.getTime() - sampledAt.current) >= 1000
-    ) {
-      cached.current = solarBodyState(body, date);
-      sampledAt.current = date.getTime();
-    }
-
-    const state = cached.current;
+    const state = getBodyState(body);
 
     // Compress distances, preserving their ordering between bodies.
     const distance = 70 + 20 * Math.log1p(state.distanceAu);
@@ -232,11 +222,11 @@ function SkyPlanet({ body, getDate }: Props & { body: SkyBody }) {
   return <primitive ref={root} object={model} />;
 }
 
-export function SolarSystem({ getDate }: Props) {
+export function SolarSystem({ bodies, getBodyState }: Props) {
   return (
     <>
-      {SKY_BODIES.map((body) => (
-        <SkyPlanet key={body} body={body} getDate={getDate} />
+      {bodies.map((body) => (
+        <SkyPlanet key={body} body={body} getBodyState={getBodyState} />
       ))}
     </>
   );

@@ -7,79 +7,43 @@ import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { Toggle } from "@/components/ui/Toggle";
-import {
-  LEAD_TIME_SEGMENTS,
-  OBSERVATION_MODE_SEGMENTS,
-  type NotificationSettings,
-  type ObservationMode,
-} from "../model/Profile";
+import type { NotificationRow, ObservationMode } from "../viewmodels/profileViews";
 
-const NOTIFICATIONS = [
-  {
-    key: "launchReminders",
-    label: "Launch reminders",
-    hint: "Reminders for the next 10 launches, using your reminder lead time.",
-  },
-  {
-    key: "dailyPicture",
-    label: "NASA picture each morning",
-    hint: "A reminder to view today's space picture at 09:00 local time.",
-  },
-  {
-    key: "badges",
-    label: "Badges",
-    hint: "A notification when you earn a new badge.",
-  },
-  {
-    key: "communityLikes",
-    label: "Likes on my sightings",
-    hint: "When someone stars one of your sightings.",
-  },
-  {
-    key: "communityComments",
-    label: "Comments on my sightings",
-    hint: "When someone comments on one of your sightings.",
-  },
-  {
-    key: "communityFollows",
-    label: "New followers",
-    hint: "When someone starts following you.",
-  },
-] as const;
+type Options<T extends string> = readonly { value: T; label: string }[];
 
 type NotificationsSectionProps = {
-  settings: NotificationSettings;
-  onToggle: (key: keyof NotificationSettings, value: boolean) => void;
+  switches: readonly NotificationRow[];
+  onToggle: (key: NotificationRow["key"], value: boolean) => void;
   error: string | null;
   errorBlocked: boolean;
-  leadMinutes: number;
-  onChangeLeadTime: (minutes: number) => void;
   observationMode: ObservationMode;
+  observationModeOptions: Options<ObservationMode>;
   onChangeObservationMode: (mode: ObservationMode) => void;
+  leadTime: string;
+  leadTimeOptions: Options<string>;
+  onChangeLeadTime: (minutes: string) => void;
 };
 
 /** One switch per kind of alert, plus the reminder lead time. */
 export function NotificationsSection({
-  settings,
+  switches,
   onToggle,
   error,
   errorBlocked,
-  leadMinutes,
-  onChangeLeadTime,
   observationMode,
+  observationModeOptions,
   onChangeObservationMode,
+  leadTime,
+  leadTimeOptions,
+  onChangeLeadTime,
 }: NotificationsSectionProps) {
   return (
     <View className="mx-5 mt-8">
       <SectionLabel title="Notifications" />
       <Card>
-        {NOTIFICATIONS.map(({ key, label, hint }) => (
+        {switches.map(({ key, label, hint, value }) => (
           <SettingRow key={key} label={label} hint={hint}>
-            <Toggle
-              label={label}
-              value={settings[key]}
-              onChange={(value) => onToggle(key, value)}
-            />
+            <Toggle label={label} value={value} onChange={(next) => onToggle(key, next)} />
           </SettingRow>
         ))}
         <SettingRow
@@ -89,7 +53,7 @@ export function NotificationsSection({
         <View className="px-4 pb-4">
           <SegmentedControl
             label="Observation mode"
-            options={OBSERVATION_MODE_SEGMENTS}
+            options={observationModeOptions}
             value={observationMode}
             onChange={onChangeObservationMode}
           />
@@ -102,9 +66,9 @@ export function NotificationsSection({
         <View className="px-4 pb-4">
           <SegmentedControl
             label="Reminder lead time"
-            options={LEAD_TIME_SEGMENTS}
-            value={String(leadMinutes)}
-            onChange={(minutes) => onChangeLeadTime(Number(minutes))}
+            options={leadTimeOptions}
+            value={leadTime}
+            onChange={onChangeLeadTime}
           />
         </View>
       </Card>

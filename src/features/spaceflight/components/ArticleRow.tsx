@@ -1,12 +1,10 @@
 import { Image } from "expo-image";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
-import { Icon } from "@/components/ui/Icon";
 import { Label } from "@/components/ui/Label";
 import { ListRow } from "@/components/ui/ListRow";
-import { selectionHaptic } from "@/core/preferences";
-import colors from "@/theme/colors";
 import type { ArticleView } from "../viewmodels/useSpaceflightViewModel";
+import { SaveArticleButton } from "./SaveArticleButton";
 
 type ArticleRowProps = {
   article: ArticleView;
@@ -47,21 +45,11 @@ export function ArticleRow({
           {article.meta}
         </Label>
         {onToggleSaved ? (
-          <Pressable
-            onPress={() => {
-              selectionHaptic();
-              onToggleSaved();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={saved ? "Remove from saved" : "Save article"}
-            accessibilityState={{ selected: saved }}
-            className="-mr-2.5 -mt-3.5 h-11 w-11 items-center justify-center active:opacity-60"
-          >
-            <Icon
-              name={saved ? "bookmarkFilled" : "bookmark"}
-              color={saved ? colors.cyan : colors.muted}
-            />
-          </Pressable>
+          <SaveArticleButton
+            saved={saved}
+            onPress={onToggleSaved}
+            className="-mr-2.5 -mt-3.5"
+          />
         ) : null}
       </View>
       <Text

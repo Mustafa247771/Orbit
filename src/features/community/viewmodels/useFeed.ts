@@ -15,6 +15,8 @@ type Following = {
   ids: string[];
   ready: boolean;
   error: string | null;
+  /** Set only when the list itself could not be loaded. */
+  loadError: string | null;
   toggle: (uid: string) => void;
 };
 
@@ -28,7 +30,8 @@ export function useFeed(
   const followingIds = following.ids;
   const latitude = scope === "nearby" ? location?.latitude : undefined;
   const longitude = scope === "nearby" ? location?.longitude : undefined;
-  const { state, setPosts, setError, refresh, loadMore } =
+  const blocked = scope === "following" ? following.loadError : null;
+  const { state, setPosts, editPosts, staleOtherTabs, setError, refresh, loadMore } =
     useFeedPages({
       uid,
       scope,
@@ -36,7 +39,7 @@ export function useFeed(
       longitude,
       followingIds,
       ready: scope !== "following" || following.ready,
-      followingError: scope === "following" ? following.error : null,
+      followingError: blocked,
     });
   const matches = useCallback(
     (post: CommunityPost) =>
@@ -57,12 +60,13 @@ export function useFeed(
   const prepend = useCallback(
     (post: CommunityPost) => {
       if (matches(post)) setPosts((current) => mergeFeedPosts([post], current));
+      staleOtherTabs();
     },
-    [matches, setPosts],
+    [matches, setPosts, staleOtherTabs],
   );
   const changeCommentCount = useCallback(
     (id: string, delta: number) => {
-      setPosts((current) =>
+      editPosts((current) =>
         current.map((post) =>
           post.id === id
             ? { ...post, commentCount: Math.max(0, post.commentCount + delta) }
@@ -70,9 +74,9 @@ export function useFeed(
         ),
       );
     },
-    [setPosts],
+    [editPosts],
   );
-  const actions = useFeedActions(uid, state.posts, setPosts, setError, actor);
+  const actions = useFeedActions(uid, state.posts, editPosts, setError, actor);
 
   return {
     ...state,
@@ -81,7 +85,8 @@ export function useFeed(
     scope,
     setScope,
     followAuthor: following.toggle,
-    followingError: following.error,
+    // When the list failed to load, the feed status already says so.
+    followingError: blocked ? null : following.error,
     emptyMessage: feedEmptyMessage(
       uid,
       scope,

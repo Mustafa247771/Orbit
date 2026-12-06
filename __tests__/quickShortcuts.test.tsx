@@ -8,17 +8,18 @@ import {
 import { selectionAsync } from "expo-haptics";
 
 import { updateDevicePreferences } from "@/core/preferences";
-import { QuickActions } from "@/features/globe/components/QuickActions";
-import { QuickSettingsSheet } from "@/features/globe/components/QuickSettingsSheet";
-import { useGlobeMenu } from "@/features/globe/viewmodels/useGlobeMenu";
-import { useGlobeShortcuts } from "@/features/globe/viewmodels/useGlobeShortcuts";
 import { AppSection } from "@/features/profile/components/AppSection";
+import { QuickShortcuts } from "@/features/shortcuts/components/QuickShortcuts";
+import { RootQuickShortcuts } from "@/features/shortcuts/components/RootQuickShortcuts";
+import { useQuickShortcuts } from "@/features/shortcuts/viewmodels/useQuickShortcuts";
 
 const mockPush = jest.fn();
 let mockSignedIn = false;
+let mockPath = "/earth";
 
 jest.mock("expo-router", () => ({
   router: { push: (...args: unknown[]) => mockPush(...args) },
+  usePathname: () => mockPath,
 }));
 
 jest.mock("@/features/auth/viewmodels/AuthProvider", () => ({
@@ -33,6 +34,10 @@ jest.mock("@/core/preferences", () => {
   };
 });
 
+jest.mock("@/viewmodels/useReduceMotion", () => ({
+  useReduceMotion: () => true,
+}));
+
 const ROWS = [
   "Background music",
   "Sound effects",
@@ -41,48 +46,11 @@ const ROWS = [
   "Reduce motion",
 ];
 
-const openLogin = jest.fn();
-
-type HarnessProps = {
-  signedIn: boolean;
-  menuOpen?: boolean;
-  hasSelection?: boolean;
-};
-
-// The same wiring as EarthScreen, without the 3D canvas.
-function Harness({
-  signedIn,
-  menuOpen = false,
-  hasSelection = false,
-}: HarnessProps) {
-  const shortcuts = useGlobeShortcuts({
-    signedIn,
-    menuOpen,
-    hasSelection,
-    openLogin,
-  });
-
-  return (
-    <>
-      <QuickActions
-        hidden={shortcuts.quickActionsHidden}
-        reduceMotion
-        signedIn={signedIn}
-        onCamera={shortcuts.openCamera}
-        onSettings={shortcuts.openSettings}
-      />
-      <QuickSettingsSheet
-        visible={shortcuts.settingsOpen}
-        showProfile={signedIn}
-        onClose={shortcuts.closeSettings}
-        onOpenProfile={shortcuts.openProfile}
-      />
-    </>
-  );
-}
-
 const rowsShown = () => ROWS.every((row) => screen.queryByText(row) !== null);
 const sheetClosed = () => screen.queryByText("Background music") === null;
+const settingsButton = () => screen.queryByRole("button", { name: "Settings" });
+const cameraButton = () =>
+  screen.queryByRole("button", { name: /sighting/ });
 
 beforeEach(() => {
   updateDevicePreferences({
@@ -93,11 +61,13 @@ beforeEach(() => {
     reduceMotion: false,
   });
   jest.clearAllMocks();
+  mockSignedIn = true;
+  mockPath = "/earth";
 });
 
 describe("camera shortcut", () => {
   it("buzzes, then opens the sighting form when signed in", async () => {
-    await render(<Harness signedIn />);
+    await render(<QuickShortcuts level="menu" />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Log a sighting" }));
 
@@ -107,57 +77,56 @@ describe("camera shortcut", () => {
     expect(
       (selectionAsync as jest.Mock).mock.invocationCallOrder[0],
     ).toBeLessThan(mockPush.mock.invocationCallOrder[0]);
-    expect(openLogin).not.toHaveBeenCalled();
   });
 
   it("sends a guest to log in instead of the account-only form", async () => {
-    await render(<Harness signedIn={false} />);
+    mockSignedIn = false;
+    await render(<QuickShortcuts level="login" />);
 
     await fireEvent.press(
       screen.getByRole("button", { name: "Log in to log a sighting" }),
     );
 
-    expect(openLogin).toHaveBeenCalledTimes(1);
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith("/login");
+  });
+
+  it("can leave the camera out where a screen has its own", async () => {
+    await render(<QuickShortcuts level="plain" showCamera={false} />);
+
+    expect(settingsButton()).toBeTruthy();
+    expect(cameraButton()).toBeNull();
   });
 });
 
-describe("camera shortcut wired to the real menu hook", () => {
-  const wired = () =>
-    renderHook(() => {
-      const menu = useGlobeMenu();
-      return useGlobeShortcuts({
-        signedIn: menu.canAccessMenu,
-        menuOpen: menu.menuOpen,
-        hasSelection: false,
-        openLogin: menu.openLogin,
-      });
-    });
-
-  it("opens the login screen for a guest", async () => {
+describe("the shortcut hook", () => {
+  it("opens the login screen for a guest and the sighting form once signed in", async () => {
     mockSignedIn = false;
-    const { result } = await wired();
+    const guest = await renderHook(() => useQuickShortcuts());
+    await act(async () => guest.result.current.openCamera());
+    expect(mockPush).toHaveBeenLastCalledWith("/login");
 
-    await act(async () => result.current.openCamera());
-
-    expect(mockPush).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("./login");
+    mockSignedIn = true;
+    const member = await renderHook(() => useQuickShortcuts());
+    await act(async () => member.result.current.openCamera());
+    expect(mockPush).toHaveBeenLastCalledWith("/sightings/new");
+    expect(mockPush).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the sighting form once signed in", async () => {
-    mockSignedIn = true;
-    const { result } = await wired();
+  it.each([
+    [true, true],
+    [false, false],
+  ])("signed in %s offers the profile link: %s", async (signedIn, offered) => {
+    mockSignedIn = signedIn;
+    const { result } = await renderHook(() => useQuickShortcuts());
 
-    await act(async () => result.current.openCamera());
-
-    expect(mockPush).toHaveBeenCalledTimes(1);
-    expect(mockPush).toHaveBeenCalledWith("/sightings/new");
+    expect(result.current.showProfile).toBe(offered);
   });
 });
 
 describe("settings shortcut", () => {
   it("opens the sheet with every device setting, and a toggle changes the preference", async () => {
-    await render(<Harness signedIn />);
+    await render(<QuickShortcuts level="menu" />);
     expect(sheetClosed()).toBe(true);
 
     await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
@@ -171,7 +140,7 @@ describe("settings shortcut", () => {
   });
 
   it("closes from the close button", async () => {
-    await render(<Harness signedIn />);
+    await render(<QuickShortcuts level="menu" />);
     await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
 
     await fireEvent.press(
@@ -182,7 +151,8 @@ describe("settings shortcut", () => {
   });
 
   it("gives guests the same settings but no profile link", async () => {
-    await render(<Harness signedIn={false} />);
+    mockSignedIn = false;
+    await render(<QuickShortcuts level="login" />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
 
@@ -195,7 +165,7 @@ describe("settings shortcut", () => {
   });
 
   it("opens the profile for a signed-in user and closes the sheet", async () => {
-    await render(<Harness signedIn />);
+    await render(<QuickShortcuts level="menu" />);
     await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
 
     await fireEvent.press(screen.getByText("Open profile"));
@@ -205,27 +175,26 @@ describe("settings shortcut", () => {
   });
 
   it("closes when the user signs out, and stays closed after signing back in", async () => {
-    const view = await render(<Harness signedIn />);
+    const view = await render(<QuickShortcuts level="menu" />);
     await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
     expect(rowsShown()).toBe(true);
 
-    await view.rerender(<Harness signedIn={false} />);
+    mockSignedIn = false;
+    await view.rerender(<QuickShortcuts level="menu" />);
     expect(sheetClosed()).toBe(true);
 
-    await view.rerender(<Harness signedIn />);
+    mockSignedIn = true;
+    await view.rerender(<QuickShortcuts level="menu" />);
     expect(sheetClosed()).toBe(true);
   });
 });
 
 describe("hiding the shortcuts", () => {
-  it.each([
-    ["a satellite is selected", { hasSelection: true }],
-    ["the star menu is open", { menuOpen: true }],
-  ])("hides both buttons and ignores taps while %s", async (_when, state) => {
-    await render(<Harness signedIn {...state} />);
+  it("hides both buttons and ignores taps while hidden", async () => {
+    await render(<QuickShortcuts level="menu" hidden />);
 
-    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Log a sighting" })).toBeNull();
+    expect(settingsButton()).toBeNull();
+    expect(cameraButton()).toBeNull();
 
     await fireEvent.press(
       screen.getByLabelText("Settings", { includeHiddenElements: true }),
@@ -239,30 +208,70 @@ describe("hiding the shortcuts", () => {
     expect(selectionAsync).not.toHaveBeenCalled();
   });
 
-  it("shows both buttons when nothing is selected and the menu is closed", async () => {
-    await render(<Harness signedIn={false} />);
+  it("shows both buttons when nothing hides them", async () => {
+    mockSignedIn = false;
+    await render(<QuickShortcuts level="login" />);
 
-    expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
+    expect(settingsButton()).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Log in to log a sighting" }),
     ).toBeTruthy();
   });
+});
 
+describe("on every screen, through the root host", () => {
   it.each([
-    [false, false, false],
-    [true, false, true],
-    [false, true, true],
-    [true, true, true],
-  ])(
-    "hasSelection %s, menuOpen %s hides: %s",
-    async (hasSelection, menuOpen, hidden) => {
-      const { result } = await renderHook(() =>
-        useGlobeShortcuts({ signedIn: true, menuOpen, hasSelection, openLogin }),
-      );
+    "/launches",
+    "/spaceflight",
+    "/apod",
+    "/achievements",
+    "/sightings",
+    "/passes/25544",
+    "/sky-finder/25544",
+  ])("shows settings and the camera on %s", async (path) => {
+    mockPath = path;
+    await render(<RootQuickShortcuts />);
 
-      expect(result.current.quickActionsHidden).toBe(hidden);
+    expect(settingsButton()).toBeTruthy();
+    expect(cameraButton()).toBeTruthy();
+  });
+
+  it("keeps Settings on Community, where Log sighting is already in that corner", async () => {
+    mockPath = "/community";
+    await render(<RootQuickShortcuts />);
+
+    expect(settingsButton()).toBeTruthy();
+    expect(cameraButton()).toBeNull();
+  });
+
+  it("leaves Settings out of Profile, which lists the same settings, and keeps the camera", async () => {
+    mockPath = "/profile";
+    await render(<RootQuickShortcuts />);
+
+    expect(settingsButton()).toBeNull();
+    expect(cameraButton()).toBeTruthy();
+  });
+
+  it.each(["/earth", "/", "/login", "/sightings/new"])(
+    "draws nothing on %s",
+    async (path) => {
+      mockPath = path;
+      await render(<RootQuickShortcuts />);
+
+      expect(settingsButton()).toBeNull();
+      expect(cameraButton()).toBeNull();
     },
   );
+
+  it("opens the same settings sheet from another screen", async () => {
+    mockPath = "/launches";
+    await render(<RootQuickShortcuts />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+
+    expect(rowsShown()).toBe(true);
+    expect(screen.getByText("Open profile")).toBeTruthy();
+  });
 });
 
 describe("the sheet's rows in Profile", () => {

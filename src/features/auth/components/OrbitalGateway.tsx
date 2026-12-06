@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber/native";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { AppState, View } from "react-native";
 
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import { quietPixelStorei } from "@/components/three/expoGl";
 import colors from "@/theme/colors";
 import {

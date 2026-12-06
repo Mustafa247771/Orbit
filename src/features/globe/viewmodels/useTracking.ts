@@ -5,7 +5,7 @@ import {
   type TrackingPreferences,
 } from "@/core/satellites/TrackingRepository";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const SYNC_NOTICE =
   "Saved on this phone - will sync to your account when you're online.";
@@ -70,9 +70,12 @@ export function useTracking() {
     [preferences],
   );
 
-  // The screen disables its controls while saving, so one write runs at a time.
+  // One write at a time. The controls disable only after the next render, so a
+  // second tap in between must be refused here, or it would write over the first.
+  const writing = useRef(false);
   const save = async (next: TrackingPreferences) => {
-    if (!preferences || saving) return false;
+    if (!preferences || saving || writing.current) return false;
+    writing.current = true;
     setState((current) => ({ ...current, saving: true }));
     try {
       const written = await writeTracking(uid, next);
@@ -100,6 +103,8 @@ export function useTracking() {
           : current,
       );
       return false;
+    } finally {
+      writing.current = false;
     }
   };
 

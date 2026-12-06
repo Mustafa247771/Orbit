@@ -1,94 +1,90 @@
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { useLocalSearchParams } from "expo-router";
 import { cardinalDirection } from "@/core/orbit/observer";
-import { angularDelta } from "@/core/orbit/angles";
 import { impactHaptic, successHaptic } from "@/core/preferences";
+import { useSatelliteChoices } from "@/viewmodels/useSatelliteChoices";
+import { formatTime } from "@/core/time/format";
+import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
+import { guidanceFor, lookDirection, pointAt } from "../model/pointing";
+import { ISS_ID } from "../model/targets";
+import { useCameraFinder } from "./useCameraFinder";
 import { useDeviceOrientation } from "./useDeviceOrientation";
+import { useNearestSatellite } from "./useNearestSatellite";
+import { useObserver } from "./useObserver";
 import { useSatelliteBearing } from "./useSatelliteBearing";
 
 export type SkyTarget = { azimuth: string; elevation: string; visible: string };
 
+const NEAREST = "nearest";
+const NOTHING_UP = "No satellite is above your horizon right now";
+
 export function useSkyFinderViewModel() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const noradId =
-    Number.isSafeInteger(Number(id)) && Number(id) > 0 ? Number(id) : 25544;
-  const { bearing, targetName, dataState, locationBlocked } =
-    useSatelliteBearing(noradId);
-  const {
-    heading: headingReading,
-    elevation,
-    sensorState,
-  } = useDeviceOrientation();
-  const heading = headingReading.degrees;
+  const nearestMode = id === NEAREST;
+  const routeId =
+    Number.isSafeInteger(Number(id)) && Number(id) > 0 ? Number(id) : ISS_ID;
+  const uid = useAuthSession().user?.uid ?? null;
+  const choices = useSatelliteChoices(uid, routeId);
+  const { observer, error: locationError, locationBlocked } = useObserver();
+  const nearest = useNearestSatellite(observer, uid, nearestMode);
+  const noradId = nearestMode ? nearest.noradId : routeId;
+  const { bearing, name, riseAt, dataState, error } = useSatelliteBearing(
+    noradId,
+    observer,
+  );
+  const { axes, declination, calibrated, sensorState } = useDeviceOrientation();
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const wasAligned = useRef(false);
   const lastPulseAt = useRef(0);
 
+  const above = bearing !== null && bearing.elevation > 0;
   const reliable =
     sensorState === "active" &&
-    headingReading.reference === "true" &&
-    headingReading.calibrated;
-  const azimuthDifference =
-    bearing !== null && heading !== null
-      ? angularDelta(heading, bearing.azimuth)
-      : 0;
-  const elevationDifference =
-    bearing !== null && elevation !== null ? bearing.elevation - elevation : 0;
-  const aligned = Boolean(
-    reliable &&
-    bearing &&
-    bearing.elevation > 0 &&
-    heading !== null &&
-    elevation !== null &&
-    Math.abs(azimuthDifference) < 6 &&
-    Math.abs(elevationDifference) < 8,
-  );
+    calibrated &&
+    axes !== null &&
+    declination !== null;
+  const pointing =
+    reliable && bearing ? pointAt(axes, declination, bearing) : null;
+  // Only a target above the horizon can be aligned with, seen or felt.
+  const skyPointing = above ? pointing : null;
+  const aligned = skyPointing?.aligned ?? false;
+  const camera = useCameraFinder(pointing, above);
+
+  const targetName =
+    noradId === null
+      ? "Nearest satellite"
+      : (name ??
+        choices.find((choice) => choice.id === String(noradId))?.label ??
+        `NORAD ${noradId}`);
+  const nothingUp = nearest.searched && noradId === null && !nearest.error;
+  const loadError = locationError ?? nearest.error ?? error;
+
   const guidance = (() => {
+    if (loadError) return loadError;
+    if (nothingUp) return NOTHING_UP;
     if (!bearing) return dataState;
-    if (bearing.elevation < 0)
-      return "Satellite is below your horizon right now";
+    if (!above)
+      return riseAt
+        ? `Below your horizon. Rises at ${formatTime(riseAt.getTime())}`
+        : "Below your horizon for the next 24 hours";
     if (sensorState === "denied")
       return "Sensors denied — use the numeric bearings";
     if (sensorState === "unavailable")
-      return "Sensors unavailable � use the numeric bearings";
-    if (headingReading.reference === "magnetic")
-      return "True north unavailable � use the numeric bearings";
-    if (
-      sensorState !== "active" ||
-      !reliable ||
-      heading === null ||
-      elevation === null
-    )
-      return "Calibrating compass — numeric target below";
-    if (aligned) return "Target aligned — look toward the sky";
-    const turn =
-      Math.abs(azimuthDifference) < 6
-        ? "Hold this direction"
-        : azimuthDifference > 0
-          ? "Turn slowly right"
-          : "Turn slowly left";
-    const tilt =
-      Math.abs(elevationDifference) < 8
-        ? "hold tilt"
-        : elevationDifference > 0
-          ? "tilt upward"
-          : "tilt downward";
-    return `${turn} and ${tilt}`;
+      // Motion working without a declination: the compass has no true north.
+      return axes && declination === null
+        ? "True north unavailable — use the numeric bearings"
+        : "Sensors unavailable — use the numeric bearings";
+    return pointing
+      ? guidanceFor(pointing)
+      : "Calibrating compass — numeric target below";
   })();
 
   useEffect(() => {
-    if (
-      !hapticsEnabled ||
-      !reliable ||
-      !bearing ||
-      bearing.elevation < 0 ||
-      heading === null ||
-      elevation === null
-    ) {
+    if (!hapticsEnabled || !skyPointing) {
       wasAligned.current = false;
       return;
     }
-    const distance = Math.hypot(azimuthDifference, elevationDifference);
+    const distance = skyPointing.separation;
     const at = Date.now();
     if (aligned && !wasAligned.current) {
       lastPulseAt.current = at;
@@ -102,16 +98,7 @@ export function useSkyFinderViewModel() {
       impactHaptic(distance < 12 ? "medium" : "light");
     }
     wasAligned.current = aligned;
-  }, [
-    aligned,
-    hapticsEnabled,
-    reliable,
-    bearing,
-    heading,
-    elevation,
-    azimuthDifference,
-    elevationDifference,
-  ]);
+  }, [aligned, hapticsEnabled, skyPointing]);
 
   const target: SkyTarget = {
     azimuth: bearing
@@ -120,35 +107,45 @@ export function useSkyFinderViewModel() {
     elevation: bearing ? `${Math.round(bearing.elevation)}°` : "—",
     visible: !bearing
       ? "Unknown"
-      : bearing.elevation < 0
+      : !above
         ? "Below horizon"
         : bearing.sunlit
           ? "Sunlit"
           : "In shadow",
   };
+
+  // Where the back camera looks. Only the azimuth needs the declination.
+  const look = axes ? lookDirection(axes, declination ?? 0) : null;
+  const tilt = look ? Math.round(look.elevation) : null;
+
   return {
-    noradId,
+    eyebrow:
+      noradId === null ? targetName : `${targetName} · NORAD ${noradId}`,
     targetName,
+    satellites: [...choices, { id: NEAREST, label: "Nearest" }],
+    selectedSatellite: nearestMode ? NEAREST : String(routeId),
+    selectSatellite: (next: string) => router.setParams({ id: next }),
     aligned,
     guidance,
     target,
-    pointerAngle: reliable ? azimuthDifference : 0,
+    pointerAngle: pointing?.turn ?? 0,
     heading:
-      heading === null
-        ? "—"
-        : `${Math.round(heading)}° ${cardinalDirection(heading)}${headingReading.reference === "magnetic" ? " (magnetic)" : ""}`,
-    elevation: elevation === null ? "—" : `${Math.round(elevation)}° up`,
-    sensorsLive: reliable && elevation !== null,
-    statusLabel:
-      reliable && elevation !== null
-        ? "Sensors live"
-        : sensorState === "checking" ||
-            (sensorState === "active" && headingReading.reference === "true")
-          ? "Calibrating"
-          : "Numeric mode",
-    dataState,
+      look && declination !== null
+        ? `${Math.round(look.azimuth)}° ${cardinalDirection(look.azimuth)}`
+        : "—",
+    elevation:
+      tilt === null ? "—" : `${Math.abs(tilt)}° ${tilt < 0 ? "down" : "up"}`,
+    sensorsLive: reliable,
+    statusLabel: reliable
+      ? "Sensors live"
+      : sensorState === "checking" || sensorState === "active"
+        ? "Calibrating"
+        : "Numeric mode",
+    dataState:
+      locationError ?? nearest.error ?? (nothingUp ? NOTHING_UP : dataState),
     locationBlocked,
     vibration: hapticsEnabled,
     setVibration: setHapticsEnabled,
+    camera,
   };
 }
