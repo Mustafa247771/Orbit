@@ -1,5 +1,9 @@
+import { validateDisplayName } from "../../profile/model/profileValidation.ts";
+
 export type AuthMode = "login" | "signup" | "reset";
 export type AuthFields = {
+  /** Asked at sign-up only; shown to other people in Community. */
+  name: string;
   email: string;
   password: string;
   confirmPassword: string;
@@ -23,6 +27,9 @@ export function validateAuthForm(
   }
 
   if (mode === "signup") {
+    const nameProblem = validateDisplayName(fields.name);
+    if (nameProblem) errors.name = nameProblem;
+
     // Length and strength come from the account's password policy (newPasswordError).
     if (!fields.confirmPassword) {
       errors.confirmPassword = "Confirm your password.";

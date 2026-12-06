@@ -17,7 +17,7 @@ import { useApodViewModel } from "../viewmodels/useApodViewModel";
 export default function ApodScreen() {
   const vm = useApodViewModel();
   const scrollRef = useRef<Animated.ScrollView>(null);
-  const { entry } = vm.hero;
+  const { story } = vm.details;
 
   const showDay = (date: string) => {
     vm.details.onSelectDay(date);
@@ -39,7 +39,7 @@ export default function ApodScreen() {
         <WeekStrip {...vm.strip} />
         <FormMessage className="mx-5 mt-3">{vm.notices.date}</FormMessage>
 
-        {entry || vm.status.loading ? (
+        {vm.hero.picture || vm.status.loading ? (
           <>
             <FormMessage tone="gold" className="mx-5 mt-3">
               {vm.notices.fallback}
@@ -53,8 +53,8 @@ export default function ApodScreen() {
             <FormMessage tone="gold" className="mx-5 mt-3">
               {vm.notices.favoritesSoft}
             </FormMessage>
-            {entry ? (
-              <ApodDetails entry={entry} {...vm.details} onSelectDay={showDay} />
+            {story ? (
+              <ApodDetails {...vm.details} story={story} onSelectDay={showDay} />
             ) : null}
           </>
         ) : (
@@ -65,11 +65,7 @@ export default function ApodScreen() {
           />
         )}
 
-        <Footnote>
-          {vm.demoKey
-            ? "Images: NASA Astronomy Picture of the Day. Adding a NASA API key avoids rate limits."
-            : "Images: NASA Astronomy Picture of the Day"}
-        </Footnote>
+        <Footnote>{vm.footnote}</Footnote>
       </StarryScreen>
 
       <ApodViewer {...vm.viewer} />

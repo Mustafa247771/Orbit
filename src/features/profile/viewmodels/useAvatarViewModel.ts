@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert } from "react-native";
 
-import { useBlockableError } from "@/core/errors/useBlockableError";
+import { useBlockableError } from "@/viewmodels/useBlockableError";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { photoUploadAvailable, uploadPhoto } from "@/core/media/PhotoUploader";
 import { pickPhoto, PhotoPermissionError, type PhotoSource } from "@/core/media/pickPhoto";
+import { PROFILE_LOAD_FAILED, PROFILE_NOT_READY } from "../model/Profile";
 import { useAccountProfile } from "./ProfileProvider";
 
 const PICKER_OPTIONS = { allowsEditing: true, aspect: [1, 1] as [number, number], exif: false, quality: 0.7 };
@@ -16,7 +16,7 @@ const AVATAR_FOLDER = "orbit/avatars";
 
 export function useAvatarViewModel() {
   const { user } = useAuthSession();
-  const { profile, setPhotoUri } = useAccountProfile();
+  const { profile, loadFailed, setPhotoUri } = useAccountProfile();
   const [busy, setBusy] = useState(false);
   const { message: error, blocked: errorBlocked, show: setError } = useBlockableError();
   const running = useRef(false);
@@ -42,6 +42,11 @@ export function useAvatarViewModel() {
   const pick = useCallback(
     (source: PhotoSource) =>
       run(async () => {
+        // Checked first: otherwise the photo is uploaded and then cannot be saved.
+        if (!profile || loadFailed) {
+          setError(loadFailed ? PROFILE_LOAD_FAILED : PROFILE_NOT_READY);
+          return;
+        }
         const asset = await pickPhoto(source, PICKER_OPTIONS);
         if (!asset || !user) return;
 
@@ -67,7 +72,7 @@ export function useAvatarViewModel() {
 
         if (!(await setPhotoUri(hosted))) setError(PHOTO_FAILED);
       }),
-    [run, setError, setPhotoUri, user],
+    [loadFailed, profile, run, setError, setPhotoUri, user],
   );
 
   const remove = useCallback(
@@ -78,22 +83,14 @@ export function useAvatarViewModel() {
     [run, setError, setPhotoUri],
   );
 
-  const changePhoto = useCallback(() => {
-    Alert.alert("Profile photo", undefined, [
-      { text: "Take photo", onPress: () => void pick("camera") },
-      { text: "Choose from library", onPress: () => void pick("library") },
-      ...(photoUri
-        ? [
-            {
-              text: "Remove photo",
-              style: "destructive" as const,
-              onPress: () => void remove(),
-            },
-          ]
-        : []),
-      { text: "Cancel", style: "cancel" as const },
-    ]);
-  }, [photoUri, pick, remove]);
-
-  return { photoUri, busy, error, errorBlocked, changePhoto };
+  return {
+    photoUri,
+    busy,
+    error,
+    errorBlocked,
+    canRemove: photoUri !== null,
+    takePhoto: () => void pick("camera"),
+    choosePhoto: () => void pick("library"),
+    removePhoto: () => void remove(),
+  };
 }

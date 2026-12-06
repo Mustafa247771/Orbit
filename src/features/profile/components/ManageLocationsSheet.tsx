@@ -6,16 +6,13 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { formatCoordinates } from "@/core/location/location";
-import type { SavedLocation } from "../model/Profile";
-import { PLACE_NAME_MAX } from "../model/profileValidation";
+import type { PlaceView } from "../viewmodels/profileViews";
 
 type ManageLocationsSheetProps = {
   visible: boolean;
-  locations: readonly SavedLocation[];
+  places: readonly (PlaceView & { draftName: string; error: string | null })[];
+  nameMax: number;
   saving: boolean;
-  renameNames: Record<string, string>;
-  renameErrors: Record<string, string | null>;
   error: string | null;
   onClose: () => void;
   onChangeName: (id: string, value: string) => void;
@@ -26,10 +23,9 @@ type ManageLocationsSheetProps = {
 
 export function ManageLocationsSheet({
   visible,
-  locations,
+  places,
+  nameMax,
   saving,
-  renameNames,
-  renameErrors,
   error,
   onClose,
   onChangeName,
@@ -57,27 +53,27 @@ export function ManageLocationsSheet({
         keyboardDismissMode="on-drag"
       >
         <View className="gap-4 pb-4">
-          {locations.length === 0 ? (
+          {places.length === 0 ? (
             <Text className="py-4 text-sm leading-6 text-muted">
               No saved locations. Close this sheet and add an observing spot to
               get started.
             </Text>
           ) : null}
-          {locations.map((place) => (
+          {places.map((place) => (
             <Card key={place.id} className="gap-3 p-4">
               <View className="gap-1">
                 <Text className="text-base font-semibold text-ink">
                   {place.name}
                 </Text>
-                <Label>{formatCoordinates(place)}</Label>
+                <Label>{place.coordinates}</Label>
                 {place.isDefault ? <Label tone="accent">Default</Label> : null}
               </View>
               <TextField
                 label={`Name for ${place.name}`}
-                value={renameNames[place.id] ?? place.name}
-                maxLength={PLACE_NAME_MAX}
+                value={place.draftName}
+                maxLength={nameMax}
                 onChangeText={(value) => onChangeName(place.id, value)}
-                error={renameErrors[place.id] ?? undefined}
+                error={place.error ?? undefined}
                 editable={!inactive}
                 autoCapitalize="words"
                 returnKeyType="done"

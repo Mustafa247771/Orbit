@@ -1,3 +1,4 @@
+import { Label } from "@/components/ui/Label";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { StateMessage } from "@/components/ui/StateMessage";
@@ -33,6 +34,11 @@ export default function AchievementsScreen() {
         />
       ) : (
         <>
+          {vm.warning ? (
+            <Label tone="gold" className="mx-5 mt-3">
+              {vm.warning}
+            </Label>
+          ) : null}
           <RankCard rank={vm.rank} progress={vm.rankProgress} stats={vm.stats} />
           <ConstellationMap
             badges={vm.badges}

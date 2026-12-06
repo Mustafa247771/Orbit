@@ -1,8 +1,18 @@
 import { usingDemoKey } from "../model/ApodService";
+import {
+  cardView,
+  footnoteText,
+  heroView,
+  savedText,
+  storyView,
+  viewerView,
+  weekStripView,
+} from "./apodViews";
 import { useApodActions } from "./useApodActions";
 import { useApodDay } from "./useApodDay";
 import { useApodFavorites } from "./useApodFavorites";
 import { useApodWeek } from "./useApodWeek";
+import { useDailyPictureReminder } from "./useDailyPictureReminder";
 
 /** Everything the APOD screen needs, as slices that match the components' props. */
 export function useApodViewModel() {
@@ -10,6 +20,7 @@ export function useApodViewModel() {
   const week = useApodWeek(day.selected, day.today, day.entry?.date ?? null);
   const favorites = useApodFavorites();
   const actions = useApodActions(day.entry);
+  useDailyPictureReminder();
 
   const selectSaved = (date: string) => {
     actions.closeSaved();
@@ -44,16 +55,14 @@ export function useApodViewModel() {
     },
     openSaved: actions.openSaved,
     strip: {
-      days: week.days,
-      selected: day.selected,
-      today: day.today,
+      ...weekStripView(week.days, day.selected, day.today),
       onSelect: day.goToDate,
       onOpenPicker: actions.openPicker,
       onPrev: day.goPrevious,
       onNext: day.goNext,
     },
     hero: {
-      entry: day.entry,
+      picture: day.entry ? heroView(day.entry) : null,
       loading: day.loading,
       source: day.source ?? "live",
       saved: day.entry ? favorites.isSaved(day.entry.date) : false,
@@ -66,15 +75,17 @@ export function useApodViewModel() {
       onShare: actions.share,
     },
     details: {
-      archive: week.archive,
+      story: day.entry ? storyView(day.entry) : null,
+      archive: week.archive.map(cardView),
       savedCount: favorites.savedCount,
+      savedText: savedText(favorites.savedCount),
       onOpenStory: actions.openStory,
       onSelectDay: day.goToDate,
       onOpenSaved: actions.openSaved,
     },
     viewer: {
       visible: actions.viewerVisible,
-      entry: day.entry,
+      picture: day.entry ? viewerView(day.entry) : null,
       onClose: actions.closeViewer,
     },
     picker: {
@@ -86,12 +97,13 @@ export function useApodViewModel() {
     },
     saved: {
       visible: actions.savedVisible,
-      items: favorites.items,
+      items: favorites.items.map(cardView),
+      eyebrow: `${favorites.items.length} saved`,
       onSelect: selectSaved,
       onRemove: favorites.remove,
       onClose: actions.closeSaved,
       error: favorites.error,
     },
-    demoKey: usingDemoKey(),
+    footnote: footnoteText(usingDemoKey()),
   };
 }

@@ -1,4 +1,4 @@
-import { ScrollView, Text, View } from "react-native";
+import { Alert, ScrollView, Text, View } from "react-native";
 
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -7,13 +7,18 @@ import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { TextField } from "@/components/ui/TextField";
-import { COMMENT_MAX } from "../model/commentValidation";
-import type { CommentView } from "../model/communityViews";
+import type {
+  CommentView,
+  CounterView,
+  ThreadPostView,
+} from "../viewmodels/communityViews";
 
 type CommentsSheetProps = {
   visible: boolean;
+  post: ThreadPostView | null;
   comments: CommentView[];
   text: string;
+  counter: CounterView;
   loading: boolean;
   busy: boolean;
   error: string | null;
@@ -27,8 +32,10 @@ type CommentsSheetProps = {
 
 export function CommentsSheet({
   visible,
+  post,
   comments,
   text,
+  counter,
   loading,
   busy,
   error,
@@ -39,6 +46,12 @@ export function CommentsSheet({
   onDelete,
   onRetry,
 }: CommentsSheetProps) {
+  const confirmDelete = (id: string) =>
+    Alert.alert("Delete comment?", "This cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => onDelete(id) },
+    ]);
+
   return (
     <Sheet
       visible={visible}
@@ -52,6 +65,14 @@ export function CommentsSheet({
         contentContainerClassName="gap-4 pb-4"
         keyboardShouldPersistTaps="handled"
       >
+        {post ? (
+          <View className="gap-1">
+            <Text className="text-sm font-semibold text-ink">{post.title}</Text>
+            <Text numberOfLines={3} className="text-sm leading-5 text-muted">
+              {post.caption}
+            </Text>
+          </View>
+        ) : null}
         {loading ? <StateMessage loading message="Loading comments…" /> : null}
         {error ? <StateMessage message={error} onRetry={onRetry} /> : null}
         {!loading && !error && !comments.length ? (
@@ -70,14 +91,14 @@ export function CommentsSheet({
               <Text className="text-sm leading-5 text-ink/90">
                 {comment.text}
               </Text>
-              {comment.own ? (
+              {comment.canDelete ? (
                 <Button
                   label="Delete comment"
                   variant="ghost"
                   tone="danger"
                   disabled={busy}
                   className="self-start px-0"
-                  onPress={() => onDelete(comment.id)}
+                  onPress={() => confirmDelete(comment.id)}
                 />
               ) : null}
             </View>
@@ -95,12 +116,8 @@ export function CommentsSheet({
           error={inputError ?? undefined}
           placeholder="Add a comment"
         />
-        <Label
-          tone={text.trim().length > COMMENT_MAX ? "danger" : "muted"}
-        >{`${text.trim().length}/${COMMENT_MAX}`}</Label>
-        <FormMessage tone="muted">
-          {busy ? "Sending your comment…" : null}
-        </FormMessage>
+        <Label tone={counter.over ? "danger" : "muted"}>{counter.text}</Label>
+        <FormMessage tone="muted">{busy ? "Working…" : null}</FormMessage>
         <Button
           label="Send comment"
           icon="send"

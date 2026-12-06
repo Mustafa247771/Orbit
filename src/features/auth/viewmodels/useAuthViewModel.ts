@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
 import { errorCode } from "@/core/errors/errorCode";
+import { NAME_MAX } from "@/features/profile/model/profileValidation";
 import { authErrorMessage } from "../model/authErrors";
 import {
   createAccount,
@@ -47,6 +48,7 @@ export function useAuthViewModel() {
     params.mode === "signup" || params.mode === "reset" ? params.mode : "login",
   );
   const [fields, setFields] = useState<AuthFields>({
+    name: "",
     email: "",
     password: "",
     confirmPassword: "",
@@ -93,7 +95,11 @@ export function useAuthViewModel() {
           setErrors({ password: policyError });
           return;
         }
-        await createAccount(fields.email, fields.password);
+        // Firebase announces the new user before the name is saved and never
+        // again afterwards, so the session needs the named user from here.
+        session.refreshUser(
+          await createAccount(fields.email, fields.password, fields.name),
+        );
       } else if (mode === "login") {
         await logIn(fields.email, fields.password);
       } else {
@@ -127,6 +133,7 @@ export function useAuthViewModel() {
     mode,
     ...COPY[mode],
     fields,
+    nameMax: NAME_MAX,
     errors,
     error: error ?? session.error,
     notice,

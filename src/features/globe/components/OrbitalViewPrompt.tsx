@@ -2,13 +2,12 @@ import { Modal, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { FormMessage } from "@/components/ui/FormMessage";
-import {
-  CATALOGUE_MODES,
-  type CatalogueMode,
-} from "@/core/satellites/catalogueFilters";
+import type { CatalogueMode } from "@/core/satellites/catalogueFilters";
+import type { ModeOption } from "../model/modeOption";
 
 type OrbitalViewPromptProps = {
   visible: boolean;
+  options: readonly ModeOption[];
   saving: boolean;
   error: string | null;
   onChangeMode: (mode: CatalogueMode) => void;
@@ -16,6 +15,7 @@ type OrbitalViewPromptProps = {
 
 export function OrbitalViewPrompt({
   visible,
+  options,
   saving,
   error,
   onChangeMode,
@@ -35,7 +35,7 @@ export function OrbitalViewPrompt({
           <Text className="text-sm leading-5 text-muted">
             You can change this on the globe whenever you like.
           </Text>
-          {CATALOGUE_MODES.map((mode) => (
+          {options.map((mode) => (
             <Button
               key={mode.value}
               label={mode.label}

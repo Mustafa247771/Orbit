@@ -1,4 +1,3 @@
-import { useUtcClock } from "../viewmodels/useUtcClock";
 import { useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -9,6 +8,8 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { IconButton } from "@/components/ui/IconButton";
 
 type GlobeHeaderProps = {
+  /** The UTC time to show, as "HH:MM". */
+  time: string;
   menuOpen: boolean;
   reduceMotion: boolean;
   trackedCount: number;
@@ -21,6 +22,7 @@ type GlobeHeaderProps = {
 };
 
 export function GlobeHeader({
+  time,
   menuOpen,
   reduceMotion,
   trackedCount,
@@ -31,7 +33,6 @@ export function GlobeHeader({
   refreshing,
   onRetry,
 }: GlobeHeaderProps) {
-  const time = useUtcClock();
   const title = menuOpen ? "Star chart" : "Earth";
   const [dismissed, setDismissed] = useState<string | null>(null);
   // A new message, or none, makes the card eligible again.

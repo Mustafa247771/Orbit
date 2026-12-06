@@ -2,6 +2,7 @@ import { File } from "expo-file-system";
 
 import { withTimeout } from "@/core/async/withTimeout";
 import { errorCode } from "@/core/errors/errorCode";
+import { isHeifPhoto, stripPhotoLocation } from "@/core/media/stripPhotoLocation";
 import { RequestError, requestJson } from "@/core/network/requestJson";
 import { isRecord } from "@/core/validation/guards";
 
@@ -91,7 +92,10 @@ async function readAsDataUri(uri: string): Promise<string> {
   const file = new File(uri);
   if (file.size > MAX_PHOTO_BYTES) throw new PhotoUploadError("tooLarge");
   if (file.size === 0) throw new PhotoUploadError("unreadable");
-  return `data:${mimeFor(uri)};base64,${await file.base64()}`;
+  const photo = await file.base64();
+  // The journal names every copy ".jpg", so a HEIC is recognised by its content.
+  const mime = isHeifPhoto(photo) ? "image/heic" : mimeFor(uri);
+  return `data:${mime};base64,${stripPhotoLocation(photo)}`;
 }
 
 type UploadOptions = { folder: string; fileSize?: number };
@@ -126,7 +130,8 @@ export async function uploadPhoto(
     );
     const url = isRecord(reply) ? reply.secure_url : undefined;
     if (typeof url !== "string" || !/^https:\/\//i.test(url)) throw new PhotoUploadError("rejected");
-    return url;
+    // Not every phone shows HEIC; Cloudinary serves a JPEG of it under ".jpg".
+    return url.replace(/\.(heic|heif)$/i, ".jpg");
   } catch (failure) {
     throw toPhotoUploadError(failure);
   }

@@ -1,9 +1,10 @@
 import { useState } from "react";
 
 import { communityErrorMessage } from "../model/communityErrors";
-import type { ReportReason } from "../model/communityTypes";
+import { REPORT_REASONS, type ReportReason } from "../model/communityTypes";
 import { report } from "../model/FirestoreCommunityRepository";
-import { validateReport, type ReportErrors } from "../model/reportValidation";
+import { REPORT_NOTE_MAX, validateReport, type ReportErrors } from "../model/reportValidation";
+import { counterView } from "./communityViews";
 
 export function useReport(uid: string | null) {
   const [postId, setPostId] = useState<string | null>(null);
@@ -39,7 +40,9 @@ export function useReport(uid: string | null) {
   return {
     postId,
     reason,
+    reasons: REPORT_REASONS,
     note,
+    noteCounter: counterView(note, REPORT_NOTE_MAX),
     errors,
     error,
     notice,

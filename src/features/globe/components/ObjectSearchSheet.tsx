@@ -4,13 +4,12 @@ import { Button } from "@/components/ui/Button";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import type { objectSearchResults } from "@/core/satellites/catalogueFilters";
-import { OBJECT_LABELS } from "@/core/satellites/catalogueTypes";
+import type { SearchResultView } from "../viewmodels/useObjectSearch";
 
 type ObjectSearchSheetProps = {
   visible: boolean;
   query: string;
-  results: ReturnType<typeof objectSearchResults>;
+  results: SearchResultView[];
   trackedIds: ReadonlySet<number>;
   loaded: boolean;
   saving: boolean;
@@ -94,10 +93,7 @@ export function ObjectSearchSheet({
                 {item.name}
               </Text>
               <Text className="mt-1 text-xs text-muted">
-                NORAD {item.id} ·{" "}
-                {item.available
-                  ? OBJECT_LABELS[item.kind]
-                  : "Orbital data unavailable"}
+                NORAD {item.id} · {item.detail}
               </Text>
             </Pressable>
             <Button

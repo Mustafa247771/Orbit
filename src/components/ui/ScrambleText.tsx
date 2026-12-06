@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Text, type TextProps } from "react-native";
 
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+<>/";
 const FRAME_MS = 40;

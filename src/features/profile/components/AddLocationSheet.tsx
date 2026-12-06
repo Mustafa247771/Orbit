@@ -7,20 +7,27 @@ import { Label } from "@/components/ui/Label";
 import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { formatCoordinates } from "@/core/location/location";
-import type { Place } from "../model/LocationService";
-import { PLACE_NAME_MAX, SEARCH_QUERY_MAX } from "../model/profileValidation";
 import type { LocationsBusy } from "../viewmodels/useLocationsViewModel";
+
+type PlaceChoice = {
+  key: string;
+  name: string;
+  coordinates: string;
+  selected: boolean;
+};
 
 type AddLocationSheetProps = {
   visible: boolean;
   busy: LocationsBusy;
   query: string;
+  queryMax: number;
   queryError: string | null;
-  results: readonly Place[];
+  results: readonly PlaceChoice[];
   searched: boolean;
-  pickedPlace: Place | null;
+  pickedPlace: { name: string; coordinates: string } | null;
   name: string;
+  nameMax: number;
+  nameHint: string;
   nameError: string | null;
   error: string | null;
   errorBlocked: boolean;
@@ -28,7 +35,7 @@ type AddLocationSheetProps = {
   onUseCurrentLocation: () => void;
   onChangeQuery: (value: string) => void;
   onSearch: () => void;
-  onPickPlace: (place: Place) => void;
+  onPickPlace: (key: string) => void;
   onChangeName: (value: string) => void;
   onSave: () => void;
 };
@@ -37,11 +44,14 @@ export function AddLocationSheet({
   visible,
   busy,
   query,
+  queryMax,
   queryError,
   results,
   searched,
   pickedPlace,
   name,
+  nameMax,
+  nameHint,
   nameError,
   error,
   errorBlocked,
@@ -82,7 +92,7 @@ export function AddLocationSheet({
             label="Search for a city or address"
             placeholder="City or address"
             value={query}
-            maxLength={SEARCH_QUERY_MAX}
+            maxLength={queryMax}
             onChangeText={onChangeQuery}
             error={queryError ?? undefined}
             editable={!inactive}
@@ -107,11 +117,10 @@ export function AddLocationSheet({
               <Label>Choose a place</Label>
               {results.map((place) => (
                 <PlaceRow
-                  key={`${place.latitude},${place.longitude}`}
+                  key={place.key}
                   place={place}
-                  selected={pickedPlace === place}
                   disabled={inactive}
-                  onPress={() => onPickPlace(place)}
+                  onPress={() => onPickPlace(place.key)}
                 />
               ))}
             </View>
@@ -123,12 +132,12 @@ export function AddLocationSheet({
                 <Text className="text-sm leading-6 text-pale">
                   {pickedPlace.name}
                 </Text>
-                <Label>{formatCoordinates(pickedPlace)}</Label>
+                <Label>{pickedPlace.coordinates}</Label>
               </View>
               <TextField
                 label="Location name"
                 value={name}
-                maxLength={PLACE_NAME_MAX}
+                maxLength={nameMax}
                 onChangeText={onChangeName}
                 error={nameError ?? undefined}
                 editable={!inactive}
@@ -137,7 +146,7 @@ export function AddLocationSheet({
                 onSubmitEditing={onSave}
               />
               <FormMessage tone="muted" size="xs">
-                {`Choose a name of up to ${PLACE_NAME_MAX} characters, such as Home or Desert lookout.`}
+                {nameHint}
               </FormMessage>
             </Card>
           ) : null}
@@ -158,12 +167,10 @@ export function AddLocationSheet({
 
 function PlaceRow({
   place,
-  selected,
   disabled,
   onPress,
 }: {
-  place: Place;
-  selected: boolean;
+  place: PlaceChoice;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -173,11 +180,11 @@ function PlaceRow({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={`Choose ${place.name}`}
-      accessibilityState={{ disabled, selected }}
-      className={`min-h-14 gap-1 rounded-2xl border p-4 active:opacity-60 ${selected ? "border-cyan bg-cyan/10" : "border-line bg-space/80"}`}
+      accessibilityState={{ disabled, selected: place.selected }}
+      className={`min-h-14 gap-1 rounded-2xl border p-4 active:opacity-60 ${place.selected ? "border-cyan bg-cyan/10" : "border-line bg-space/80"}`}
     >
       <Text className="text-sm font-semibold text-ink">{place.name}</Text>
-      <Label>{formatCoordinates(place)}</Label>
+      <Label>{place.coordinates}</Label>
     </Pressable>
   );
 }

@@ -8,7 +8,7 @@ import { View } from "react-native";
 import "../../global.css";
 
 import { StateMessage } from "@/components/ui/StateMessage";
-import { AudioHost } from "@/core/audio";
+import { AudioHost } from "@/components/AudioHost";
 import { loadDevicePreferences } from "@/core/preferences";
 import {
   AuthProvider,
@@ -18,6 +18,7 @@ import { AchievementsProvider } from "@/features/achievements/viewmodels/Achieve
 import { CommunityNotificationsProvider } from "@/features/community/viewmodels/CommunityNotificationsProvider";
 import { NotificationSync } from "@/features/notifications/viewmodels/NotificationSync";
 import { ProfileProvider } from "@/features/profile/viewmodels/ProfileProvider";
+import { RootQuickShortcuts } from "@/features/shortcuts/components/RootQuickShortcuts";
 import colors from "@/theme/colors";
 import { JetBrainsMono_500Medium } from "@expo-google-fonts/jetbrains-mono";
 import { SpaceGrotesk_600SemiBold } from "@expo-google-fonts/space-grotesk";
@@ -40,24 +41,29 @@ function AppNavigator() {
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: colors.space },
-      }}
-    >
-      <Stack.Protected guard={canAccessAccount}>
-        <Stack.Screen name="profile/index" />
-        <Stack.Screen name="passes/[id]" />
-        <Stack.Screen name="sky-finder/[id]" />
-        <Stack.Screen name="sightings/new" />
-        <Stack.Screen name="launches/index" />
-        <Stack.Screen name="spaceflight/index" />
-        <Stack.Screen name="apod/index" />
-        <Stack.Screen name="community/index" />
-        <Stack.Screen name="achievements/index" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.space },
+        }}
+      >
+        <Stack.Protected guard={canAccessAccount}>
+          <Stack.Screen name="profile/index" />
+          <Stack.Screen name="passes/[id]" />
+          <Stack.Screen name="sky-finder/[id]" />
+          <Stack.Screen name="sightings/new" />
+          <Stack.Screen name="sightings/index" />
+          <Stack.Screen name="launches/index" />
+          <Stack.Screen name="spaceflight/index" />
+          <Stack.Screen name="apod/index" />
+          <Stack.Screen name="community/index" />
+          <Stack.Screen name="achievements/index" />
+        </Stack.Protected>
+      </Stack>
+      {/* Above every screen, so Settings and the camera are always one tap away. */}
+      <RootQuickShortcuts />
+    </>
   );
 }
 

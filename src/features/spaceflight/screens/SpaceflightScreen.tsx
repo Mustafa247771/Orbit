@@ -1,5 +1,6 @@
 import { View } from "react-native";
 
+import { CategoryChips } from "@/components/ui/CategoryChips";
 import { Footnote } from "@/components/ui/Footnote";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -7,12 +8,10 @@ import { SectionLabel } from "@/components/ui/SectionLabel";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { ArticleRow } from "../components/ArticleRow";
-import { CategoryChips } from "../components/CategoryChips";
 import { FeaturedArticle } from "../components/FeaturedArticle";
 import { NewsSkeleton } from "../components/NewsSkeleton";
 import { NewsTicker } from "../components/NewsTicker";
 import { SavedArticlesSheet } from "../components/SavedArticlesSheet";
-import { CATEGORIES } from "../model/categories";
 import { useSpaceflightViewModel } from "../viewmodels/useSpaceflightViewModel";
 
 export default function SpaceflightScreen() {
@@ -40,17 +39,18 @@ export default function SpaceflightScreen() {
 
       <NewsTicker headlines={vm.headlines} />
       <CategoryChips
-        categories={CATEGORIES}
+        categories={vm.categories}
         value={vm.category}
-        onChange={vm.setCategory}
+        onChange={vm.selectCategory}
       />
-      {vm.savedOpen ? null : (
-        <FormMessage className="mx-5 mt-3">{vm.saveError}</FormMessage>
-      )}
+      <FormMessage className="mx-5 mt-3">{vm.listError}</FormMessage>
+      <FormMessage tone="gold" className="mx-5 mt-3">
+        {vm.notice}
+      </FormMessage>
 
       {vm.loading ? (
         <NewsSkeleton />
-      ) : vm.error && !featured ? (
+      ) : vm.error ? (
         <StateMessage
           title="No signal right now"
           message={vm.error}
@@ -61,6 +61,10 @@ export default function SpaceflightScreen() {
           <FeaturedArticle
             article={featured}
             onOpen={() => vm.open(featured)}
+            saved={vm.isSaved(featured.id)}
+            onToggleSaved={
+              vm.canSave ? () => vm.toggleSaved(featured.id) : undefined
+            }
           />
           {vm.latest.length > 0 && (
             <View className="mx-5 mt-8">
@@ -81,7 +85,7 @@ export default function SpaceflightScreen() {
           )}
         </>
       ) : (
-        <StateMessage message="No stories on this topic in the latest feed." />
+        <StateMessage message="No recent stories on this topic." />
       )}
 
       <Footnote>News via Spaceflight News API</Footnote>
@@ -90,7 +94,7 @@ export default function SpaceflightScreen() {
         onClose={() => vm.setSavedOpen(false)}
         articles={vm.savedViews}
         loaded={vm.savedLoaded}
-        error={vm.saveError}
+        error={vm.sheetError}
         onRetry={vm.retrySaved}
         onOpen={vm.open}
         onRemove={vm.toggleSaved}

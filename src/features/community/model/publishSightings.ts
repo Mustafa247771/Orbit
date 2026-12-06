@@ -8,7 +8,12 @@ import { communityErrorMessage } from "./communityErrors";
 import { createPost } from "./FirestoreCommunityRepository";
 import type { AuthorSnapshot, CommunityPost } from "./communityTypes";
 import { validatePostDraft } from "./postValidation";
-import { markPublished, unpublishedSightings } from "./publishLedger";
+import {
+  markPublished,
+  rememberUpload,
+  unpublishedSightings,
+  uploadedPhoto,
+} from "./publishLedger";
 import { sightingToPostDraft } from "./sightingToPostDraft";
 
 export type SightingPublishResult =
@@ -25,9 +30,15 @@ async function publishOne(
   if (Object.keys(validatePostDraft(draft)).length) return { status: "invalid" };
   if (photoUri && !photoUploadAvailable()) return { status: "needsPhotoSettings" };
   try {
-    const photoUrl = photoUri
-      ? await uploadPhoto(photoUri, { folder: "orbit/community" })
-      : null;
+    let photoUrl: string | null = null;
+    if (photoUri) {
+      // A retry after a failed post must not upload the same photo again.
+      photoUrl = await uploadedPhoto(author.uid, sightingId);
+      if (!photoUrl) {
+        photoUrl = await uploadPhoto(photoUri, { folder: "orbit/community" });
+        await rememberUpload(author.uid, sightingId, photoUrl);
+      }
+    }
     const post = await createPost(
       author,
       { ...draft, photoUrl },

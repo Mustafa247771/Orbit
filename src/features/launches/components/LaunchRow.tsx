@@ -17,12 +17,12 @@ export function LaunchRow({ launch, last, onPress }: LaunchRowProps) {
     <ListRow
       last={last}
       onPress={onPress}
-      accessibilityLabel={`Show launch details for ${launch.name}`}
+      accessibilityLabel={launch.accessibilityLabel}
       leading={
         <View className="h-[84px] w-[72px] items-center justify-center rounded-2xl border border-line bg-surface">
-          <Label tone="cyan">{launch.month}</Label>
-          <Text className="font-display text-[26px] text-ink">{launch.day}</Text>
-          <Text className="text-xs text-muted">{launch.time}</Text>
+          <Label tone="cyan">{launch.dateTop}</Label>
+          <Text className="font-display text-[26px] text-ink">{launch.dateMain}</Text>
+          <Text className="text-xs text-muted">{launch.dateBottom}</Text>
         </View>
       }
     >
@@ -41,7 +41,7 @@ export function LaunchRow({ launch, last, onPress }: LaunchRowProps) {
       <Text numberOfLines={1} className="text-[13px] text-muted">
         {launch.location}
       </Text>
-      <Label tone="cyan">{launch.tMinus}</Label>
+      <Label tone="cyan">{launch.timing}</Label>
     </ListRow>
   );
 }

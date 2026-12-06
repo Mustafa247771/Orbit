@@ -19,6 +19,7 @@ export default function LoginScreen() {
         mode={vm.mode}
         action={vm.action}
         fields={vm.fields}
+        nameMax={vm.nameMax}
         errors={vm.errors}
         error={vm.error}
         notice={vm.notice}

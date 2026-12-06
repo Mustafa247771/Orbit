@@ -1,8 +1,10 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 
 import { getElements } from "@/core/satellites/CatalogueRepository";
 import { fromSatelliteElements } from "@/core/orbit/propagate";
+import { useSatelliteChoices } from "@/viewmodels/useSatelliteChoices";
+import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { DEFAULT_ACCOUNT_SETTINGS } from "@/features/profile/model/Profile";
 import { useAccountProfile } from "@/features/profile/viewmodels/ProfileProvider";
 import { useNotificationSettings } from "@/features/profile/viewmodels/useNotificationSettings";
@@ -11,7 +13,7 @@ import {
   predictPasses,
   type PredictedPass,
 } from "../model/PassPredictionService";
-import { nextPassView, passView } from "../model/passViews";
+import { nextPassView, passDetailRows, passView } from "../model/passViews";
 import { getCloudForecast } from "../model/WeatherService";
 
 type PassResult = {
@@ -20,12 +22,15 @@ type PassResult = {
   stale: boolean;
   warning: string | null;
   error: string | null;
+  name: string | null;
 };
 
 export function usePassesViewModel() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const noradId =
     Number.isSafeInteger(Number(id)) && Number(id) > 0 ? Number(id) : 25544;
+  const uid = useAuthSession().user?.uid ?? null;
+  const satellites = useSatelliteChoices(uid, noradId);
   const account = useAccountProfile();
   const notifications = useNotificationSettings();
   const settings = account.profile?.settings ?? DEFAULT_ACCOUNT_SETTINGS;
@@ -48,21 +53,22 @@ export function usePassesViewModel() {
       if (current) setResult({ key, ...outcome });
     };
     Promise.all([getElements(noradId), getCloudForecast(location)]).then(
-      ([ephemeris, weather]) =>
+      ([ephemeris, weather]) => {
+        const satellite = fromSatelliteElements(ephemeris.elements);
         finish({
-          passes: predictPasses(
-            fromSatelliteElements(ephemeris.elements),
-            location,
-            weather,
-            { minElevation, maxCloud },
-          ),
+          passes: predictPasses(satellite, location, weather, {
+            minElevation,
+            maxCloud,
+          }),
           stale: ephemeris.stale,
           warning:
             weather === null
               ? "Cloud data is unavailable; optical visibility cannot be confirmed."
               : null,
           error: null,
-        }),
+          name: satellite.name ?? null,
+        });
+      },
       (caught: unknown) =>
         finish({
           passes: [],
@@ -72,6 +78,7 @@ export function usePassesViewModel() {
             caught instanceof Error
               ? caught.message
               : "Could not calculate upcoming passes.",
+          name: null,
         }),
     );
     return () => {
@@ -80,6 +87,12 @@ export function usePassesViewModel() {
   }, [key, noradId, location, minElevation, maxCloud]);
 
   const ready = result?.key === key ? result : null;
+  const satelliteName =
+    noradId === 25544
+      ? "ISS"
+      : (ready?.name ??
+        satellites.find((choice) => choice.id === String(noradId))?.label ??
+        "Satellite");
   const loading = key !== null && !ready;
   const passes = ready?.passes ?? [];
   const refresh = () => {
@@ -97,11 +110,25 @@ export function usePassesViewModel() {
   const displayed = visibleOnly
     ? future.filter((pass) => pass.opticallyVisible)
     : future;
-  const next = future[0] ?? null;
+  const next =
+    future.find((pass) => pass.opticallyVisible) ?? future[0] ?? null;
   return {
     noradId,
+    satelliteName,
+    satellites,
+    selectedSatellite: String(noradId),
+    selectSatellite: (id: string) => {
+      setSelectedPass(null);
+      router.setParams({ id });
+    },
     ...locations,
-    selectedPass,
+    selectedDetails: selectedPass
+      ? {
+          rows: passDetailRows(selectedPass),
+          reason: selectedPass.reason,
+          title: `Predicted ${satelliteName} pass`,
+        }
+      : null,
     openPass: setSelectedPass,
     closePass: () => setSelectedPass(null),
     warning: ready?.warning ?? null,
@@ -122,6 +149,10 @@ export function usePassesViewModel() {
     })),
     reminder,
     leadTime,
+    reminderSubject:
+      settings.observationMode === "telescope"
+        ? "ISS or tracked satellite"
+        : "ISS",
     reminderError: notifications.error,
     reminderBlocked: notifications.errorBlocked,
     setReminder: (enabled: boolean) =>

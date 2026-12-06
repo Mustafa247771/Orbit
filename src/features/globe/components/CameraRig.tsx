@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { HOME_DISTANCE } from "./cameraSettings";
 import { MENU_TURN, MENU_TURN_MS, turnEasing } from "./menuTurn";
 
-import type { OrbitCatalogue } from "@/core/satellites/OrbitCatalogue";
+import type { Vec3 } from "../viewmodels/useEarthViewModel";
 
 type OrbitControlsObject = ComponentRef<typeof OrbitControls>;
 
@@ -31,16 +31,14 @@ const lookRight = new THREE.Quaternion().setFromAxisAngle(
 
 type CameraRigProps = {
   selectedId: number | null;
-  orbitCatalogue: OrbitCatalogue;
-  getDate: () => Date;
+  getSatellitePosition: (id: number) => Vec3 | null;
   menuOpen: boolean;
   reduceMotion: boolean;
 };
 
 export function CameraRig({
   selectedId,
-  orbitCatalogue,
-  getDate,
+  getSatellitePosition,
   menuOpen,
   reduceMotion,
 }: CameraRigProps) {
@@ -108,9 +106,7 @@ export function CameraRig({
     if (menuOpen) return;
 
     const satellite =
-      selectedId === null
-        ? null
-        : orbitCatalogue.sceneState(selectedId, getDate())?.position;
+      selectedId === null ? null : getSatellitePosition(selectedId);
     if (satellite) goal.set(satellite.x, satellite.y, satellite.z);
     else goal.set(0, 0, 0);
 

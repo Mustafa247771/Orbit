@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 
 import { Label } from "@/components/ui/Label";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 
 const TICKER_MS = 4000;
 

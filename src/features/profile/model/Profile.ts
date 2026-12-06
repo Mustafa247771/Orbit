@@ -19,6 +19,9 @@ export const LEAD_TIME_SEGMENTS = LEAD_TIME_OPTIONS.map((minutes) => ({
   label: String(minutes),
 }));
 export const PROFILE_NOT_READY = "Your profile is not ready. Sign in and try again.";
+export const PROFILE_SAVE_FAILED = "Your changes could not be saved. Please try again.";
+export const PROFILE_LOAD_FAILED =
+  "Your saved profile could not be loaded, so nothing can be changed yet. Check your connection and try again.";
 export const ELEVATION_RANGE: NumberRange = { min: 0, max: 45, step: 5 };
 export const CLOUD_RANGE: NumberRange = { min: 0, max: 100, step: 10 };
 export const MAX_LOCATIONS = 10;

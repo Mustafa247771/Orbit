@@ -18,7 +18,8 @@ export const orderBy = (field) => ({ type: "orderBy", field });
 export const where = (field, op, value) => ({ type: "where", field, op, value });
 export const limit = (count) => ({ type: "limit", count });
 export const query = (_source, ...parts) => ({ parts });
-export const getDocs = async (request) => {
+export const collectionGroup = unused, getDocs = unused;
+export const getDocsFromServer = async (request) => {
   globalThis.communitySearch.push(...request.parts);
   return { docs: [] };
 };

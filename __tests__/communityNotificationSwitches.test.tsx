@@ -3,6 +3,11 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { requestNotificationAccess } from "@/core/notifications/NotificationService";
 import { NotificationsSection } from "@/features/profile/components/NotificationsSection";
 import { DEFAULT_ACCOUNT_SETTINGS } from "@/features/profile/model/Profile";
+import {
+  LEAD_TIME_SEGMENTS,
+  notificationRows,
+  OBSERVATION_MODE_SEGMENTS,
+} from "@/features/profile/viewmodels/profileViews";
 import { useNotificationSettings } from "@/features/profile/viewmodels/useNotificationSettings";
 
 const mockUpdateSettings = jest.fn();
@@ -33,13 +38,15 @@ function Harness() {
   const { settings, toggle, error, errorBlocked } = useNotificationSettings();
   return (
     <NotificationsSection
-      settings={settings}
+      switches={notificationRows(settings)}
       onToggle={toggle}
       error={error}
       errorBlocked={errorBlocked}
-      leadMinutes={15}
+      leadTime="15"
+      leadTimeOptions={LEAD_TIME_SEGMENTS}
       onChangeLeadTime={jest.fn()}
       observationMode="naked-eye"
+      observationModeOptions={OBSERVATION_MODE_SEGMENTS}
       onChangeObservationMode={jest.fn()}
     />
   );
@@ -82,7 +89,8 @@ describe("community switches in Profile", () => {
     expect(mockUpdateSettings).toHaveBeenCalledWith({ notifications: { [key]: true } });
   });
 
-  it("stays off, with a message, when the phone refuses notifications", async () => {
+  // The choice belongs to the account, so one phone's refusal must not turn it off elsewhere.
+  it("saves the choice, with a message, when this phone refuses notifications", async () => {
     mockNotifications = { ...DEFAULT_ACCOUNT_SETTINGS.notifications, communityLikes: false };
     (requestNotificationAccess as jest.Mock).mockResolvedValue({ allowed: false, blocked: true });
     await render(<Harness />);
@@ -91,7 +99,7 @@ describe("community switches in Profile", () => {
       fireEvent.press(screen.getByRole("switch", { name: "Likes on my sightings" })),
     );
 
-    expect(mockUpdateSettings).toHaveBeenCalledWith({ notifications: { communityLikes: false } });
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ notifications: { communityLikes: true } });
     expect(screen.getByText(/Notifications are turned off for Orbit/)).toBeTruthy();
   });
 

@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 
 const PULSE_MS = 800;
 

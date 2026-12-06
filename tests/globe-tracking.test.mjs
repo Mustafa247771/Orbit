@@ -46,6 +46,11 @@ const host = {
       slots[index] = { value: create(), deps };
     return slots[index].value;
   },
+  useRef(initial) {
+    const index = cursor++;
+    slots[index] ??= { value: { current: initial } };
+    return slots[index].value;
+  },
   useCallback(callback, deps) {
     return host.useMemo(() => callback, deps);
   },
@@ -79,7 +84,7 @@ globalThis.__trackingIO = {
 };
 mockModule(
   "react",
-  `export const { useState, useMemo, useCallback, useEffect } = globalThis.__trackingHost;`,
+  `export const { useState, useMemo, useRef, useCallback, useEffect } = globalThis.__trackingHost;`,
 );
 mockModule(
   "@/features/auth/viewmodels/AuthProvider",
@@ -138,6 +143,23 @@ test("a second change while saving is refused", async () => {
   await flush();
   assert.equal(view.preferences.mode, "bright");
   assert.match(view.notice, /sync to your account/);
+});
+
+test("two changes in the same tick write once, so neither overwrites the other", async () => {
+  let writes = 0;
+  const pending = deferred();
+  write = () => {
+    writes++;
+    return pending.promise;
+  };
+  // Both run before the screen re-renders and disables its controls.
+  const first = view.changeMode("all");
+  const second = view.toggleTracked(7);
+  assert.equal(await second, false);
+  pending.resolve({ unsynced: false });
+  assert.equal(await first, true);
+  await flush();
+  assert.equal(writes, 1);
 });
 
 test("switching accounts during a save never applies the old account's completion", async () => {

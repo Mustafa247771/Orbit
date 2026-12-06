@@ -8,8 +8,13 @@ mockModule(
   "@/core/storage/jsonFile",
   `
 const state = globalThis.sightingStorageTest;
-export const readJson = async () => structuredClone(state.raw);
+const ledgers = new Map();
+const journal = "sightings.json";
+export const readJson = async (name) =>
+  structuredClone(name === journal ? state.raw : ledgers.get(name) ?? null);
+export const removeJson = async (name) => { ledgers.delete(name); };
 export const writeJson = async (name, value) => {
+  if (name !== journal) return void ledgers.set(name, structuredClone(value));
   await new Promise(resolve => setImmediate(resolve));
   if (state.fail) throw new Error("Disk full");
   state.writes++;
@@ -77,7 +82,6 @@ test("old-shape records parse, and publication rejects other owners and private 
     { ...legacy, ownerUid: null },
     { ...saved, id: "private", ownerUid: "a", visibility: "private" },
   ];
-  state.raw = {};
   assert.deepEqual(
     (await unpublishedSightings("a", records)).map((item) => item.id),
     ["mine"],

@@ -12,7 +12,7 @@ import {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { useReduceMotion } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 
 export function useApodViewerViewModel(
   uri: string,

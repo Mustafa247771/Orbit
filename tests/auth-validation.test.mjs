@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validateAuthForm } from "../src/features/auth/model/authValidation.ts";
+import "./helpers/register-source-aliases.mjs";
+
+const { validateAuthForm } =
+  await import("../src/features/auth/model/authValidation.ts");
 
 test("login validates email and required password without applying signup rules", () => {
   assert.deepEqual(
@@ -22,6 +25,7 @@ test("login validates email and required password without applying signup rules"
 
 test("signup rejects mismatched passwords and accepts matching inputs", () => {
   const fields = {
+    name: "Ada",
     email: "observer@example.com",
     password: "short",
     confirmPassword: "different",

@@ -4,13 +4,12 @@ import { Button } from "@/components/ui/Button";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { IconButton } from "@/components/ui/IconButton";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import {
-  CATALOGUE_MODES,
-  type CatalogueMode,
-} from "@/core/satellites/catalogueFilters";
+import type { CatalogueMode } from "@/core/satellites/catalogueFilters";
+import type { ModeOption } from "../model/modeOption";
 
 type CatalogueModePickerProps = {
   mode: CatalogueMode | null;
+  options: readonly ModeOption[];
   saving: boolean;
   loaded: boolean;
   error: string | null;
@@ -25,6 +24,7 @@ type CatalogueModePickerProps = {
 
 export function CatalogueModePicker({
   mode,
+  options,
   saving,
   loaded,
   error,
@@ -42,7 +42,7 @@ export function CatalogueModePicker({
         <View className="flex-1">
           <SegmentedControl
             label="Objects shown on the globe"
-            options={CATALOGUE_MODES}
+            options={options}
             value={mode ?? "bright"}
             onChange={(next) => {
               if (!saving) onChangeMode(next);

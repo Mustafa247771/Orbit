@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 import { Platform } from "react-native";
 
+import { withTimeout } from "@/core/async/withTimeout";
 import {
   ensureLocationPermission,
   getCurrentCoordinates,
@@ -18,26 +19,26 @@ export async function currentPlace(): Promise<Place> {
 }
 
 type GoogleResult = {
-  formatted_address?: unknown;
-  geometry?: { location?: { lat?: unknown; lng?: unknown } };
+  formattedAddress?: unknown;
+  location?: { latitude?: unknown; longitude?: unknown };
 };
 
-const GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json";
+// Geocoding API v4: a Maps Demo Key does not cover the older geocode/json API.
+const GEOCODE_URL = "https://geocode.googleapis.com/v4/geocode/address";
+const MAX_RESULTS = 5;
+// One deadline for the phone's lookup and all its labels.
+const DEVICE_SEARCH_TIMEOUT_MS = 15_000;
 
 function parseGooglePlaces(data: unknown): Place[] {
-  const { status, results } = isRecord(data) ? data : {};
-  if (status === "ZERO_RESULTS") return [];
-  if (status !== "OK" || !Array.isArray(results)) {
-    // Usually a missing or restricted API key; the device geocoder takes over.
-    if (__DEV__) console.warn(`Google geocoding answered ${String(status)}.`);
-    throw new Error("Google place search is unavailable.");
-  }
+  // An address Google does not know is answered with `{}`.
+  const results = isRecord(data) ? (data.results ?? []) : null;
+  if (!Array.isArray(results)) throw new Error("Google sent an unusable answer.");
 
   const places: Place[] = [];
   for (const result of results as GoogleResult[]) {
-    const latitude = result.geometry?.location?.lat;
-    const longitude = result.geometry?.location?.lng;
-    const name = typeof result.formatted_address === "string" ? result.formatted_address.trim() : "";
+    const latitude = result.location?.latitude;
+    const longitude = result.location?.longitude;
+    const name = typeof result.formattedAddress === "string" ? result.formattedAddress.trim() : "";
     if (
       name &&
       typeof latitude === "number" &&
@@ -47,33 +48,39 @@ function parseGooglePlaces(data: unknown): Place[] {
     ) {
       places.push({ name, latitude, longitude });
     }
-    if (places.length === 5) break;
+    if (places.length === MAX_RESULTS) break;
   }
   return places;
 }
 
 async function googlePlaces(query: string, key: string): Promise<Place[]> {
+  // The key goes in a header, so it never appears in a URL.
   const data = await requestJson(
-    `${GEOCODE_URL}?address=${encodeURIComponent(query)}&key=${encodeURIComponent(key)}`,
+    `${GEOCODE_URL}?languageCode=en&addressQuery=${encodeURIComponent(query)}`,
+    { headers: { "X-Goog-Api-Key": key } },
   );
   return parseGooglePlaces(data);
+}
+
+async function phoneLookup(address: string): Promise<Place[]> {
+  const coordinates = await Location.geocodeAsync(address);
+  const places: Place[] = [];
+  // Resolve labels in sequence to avoid overwhelming the native geocoder.
+  for (const coords of coordinates.slice(0, MAX_RESULTS)) {
+    places.push({
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      name: await placeLabel(coords),
+    });
+  }
+  return places;
 }
 
 async function devicePlaces(address: string): Promise<Place[]> {
   if (Platform.OS === "android") await ensureLocationPermission();
 
   try {
-    const coordinates = await Location.geocodeAsync(address);
-    const places: Place[] = [];
-    // Resolve labels in sequence to avoid overwhelming the native geocoder.
-    for (const coords of coordinates.slice(0, 5)) {
-      places.push({
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        name: await placeLabel(coords),
-      });
-    }
-    return places;
+    return await withTimeout(phoneLookup(address), DEVICE_SEARCH_TIMEOUT_MS);
   } catch {
     throw new Error(
       "Could not search for places. Check your connection and location services, then try again.",
@@ -90,8 +97,9 @@ export async function searchPlaces(query: string): Promise<Place[]> {
   if (key) {
     try {
       return await googlePlaces(address, key);
-    } catch {
+    } catch (failure) {
       // A device lookup can still answer when Google is unavailable.
+      if (__DEV__) console.warn("Google place search failed.", String(failure));
     }
   }
   return devicePlaces(address);

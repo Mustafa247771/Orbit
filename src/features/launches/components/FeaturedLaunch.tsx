@@ -12,16 +12,21 @@ type FeaturedLaunchProps = {
   onPress: () => void;
 };
 
-/** The next launch: photo, name, live countdown and target time. */
+/** The next launch: photo, name, countdown (when the time is known) and target. */
 export function FeaturedLaunch({ launch, onPress }: FeaturedLaunchProps) {
   return (
     <HeroImageCard
       imageUrl={launch.imageUrl}
-      tag={<Tag dot label={launch.status} tone="cyan" />}
+      tag={
+        <View className="flex-row gap-2">
+          <Tag dot label={launch.status} tone="cyan" />
+          {launch.webcastLive ? <Tag dot label="Live webcast" tone="gold" /> : null}
+        </View>
+      }
       onPress={onPress}
-      accessibilityLabel={`Show launch details for ${launch.name}`}
+      accessibilityLabel={launch.accessibilityLabel}
     >
-      <Label numberOfLines={1}>Next launch · {launch.provider}</Label>
+      <Label numberOfLines={1}>{launch.eyebrow}</Label>
       <Text
         numberOfLines={3}
         className="font-display text-[22px] leading-[27px] text-ink"
@@ -29,10 +34,16 @@ export function FeaturedLaunch({ launch, onPress }: FeaturedLaunchProps) {
         {launch.name}
       </Text>
       <Text className="text-sm leading-[21px] text-muted">
-        {launch.rocket} · {launch.location}
+        {launch.rocketLine}
       </Text>
       <View className="my-3">
-        <Countdown seconds={launch.secondsLeft} showDays />
+        {launch.countdownSeconds === null ? (
+          <Text className="text-sm leading-[21px] text-ink">
+            {launch.countdownNote}
+          </Text>
+        ) : (
+          <Countdown seconds={launch.countdownSeconds} showDays />
+        )}
       </View>
       <View className="border-t border-line pt-2">
         <StatRow
@@ -42,6 +53,11 @@ export function FeaturedLaunch({ launch, onPress }: FeaturedLaunchProps) {
           ]}
         />
       </View>
+      {launch.imageCredit ? (
+        <Text numberOfLines={1} className="mt-2 text-[11px] text-muted">
+          {launch.imageCredit}
+        </Text>
+      ) : null}
     </HeroImageCard>
   );
 }

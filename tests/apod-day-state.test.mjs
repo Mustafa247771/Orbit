@@ -54,3 +54,31 @@ test("a quiet refresh of a new date never relabels the previous date's picture",
     hook.unmount();
   }
 });
+
+test("Previous keeps stepping back while the fallback day is still loading", async () => {
+  const daysBefore = (date, days) =>
+    new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  // Today is not published; every older day stays loading.
+  globalThis.apodDayRequest = (date, today) =>
+    date === today
+      ? Promise.resolve({
+          ...result(daysBefore(today, 1)),
+          fallbackFrom: today,
+        })
+      : new Promise(() => {});
+  const hook = mountHook(useApodDay);
+  try {
+    const today = hook.render().selected;
+    await flush();
+    assert.equal(hook.render().entry.date, daysBefore(today, 1));
+    hook.render().goPrevious();
+    assert.equal(hook.render().selected, daysBefore(today, 2));
+    assert.equal(hook.render().loading, true);
+    hook.render().goPrevious();
+    assert.equal(hook.render().selected, daysBefore(today, 3));
+  } finally {
+    hook.unmount();
+  }
+});

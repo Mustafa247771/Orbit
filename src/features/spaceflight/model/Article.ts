@@ -6,5 +6,4 @@ export type Article = {
   imageUrl: string | null;
   site: string;
   publishedAt: string;
-  featured: boolean;
 };

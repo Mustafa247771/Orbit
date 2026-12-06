@@ -10,7 +10,7 @@ function googleError(code: string) {
 
 async function googleClient(): Promise<GoogleSDK> {
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
-    throw googleError("google/native-build-required");
+    throw googleError("google/expo-go");
   }
 
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();

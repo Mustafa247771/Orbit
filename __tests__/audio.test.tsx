@@ -1,7 +1,7 @@
 import { act, render, waitFor } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 
-import { AudioHost } from "@/core/audio";
+import { AudioHost } from "@/components/AudioHost";
 import { initAudio, playSound, setMusicPlaying } from "@/core/audio/player";
 
 type MockPlayer = {
@@ -43,6 +43,9 @@ jest.mock("expo-audio", () => ({
 
 jest.mock("@/core/preferences", () => ({
   getDevicePreferences: () => mockPreferences,
+}));
+
+jest.mock("@/viewmodels/useDevicePreferences", () => ({
   useDevicePreferences: () => mockPreferences,
   usePreferencesLoaded: () => mockPreferences.loaded,
 }));

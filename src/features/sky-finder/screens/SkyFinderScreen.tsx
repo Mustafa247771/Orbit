@@ -1,4 +1,6 @@
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { CategoryChips } from "@/components/ui/CategoryChips";
 import { Footnote } from "@/components/ui/Footnote";
 import { OpenSettingsButton } from "@/components/ui/OpenSettingsButton";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -6,6 +8,7 @@ import { SettingRow } from "@/components/ui/SettingRow";
 import { StarryScreen } from "@/components/ui/StarryScreen";
 import { StatRow } from "@/components/ui/StatRow";
 import { Toggle } from "@/components/ui/Toggle";
+import { CameraFinder } from "../components/CameraFinder";
 import { SkyCompass } from "../components/SkyCompass";
 import { TargetBearings } from "../components/TargetBearings";
 import { useSkyFinderViewModel } from "../viewmodels/useSkyFinderViewModel";
@@ -17,9 +20,15 @@ export default function SkyFinderScreen() {
     <StarryScreen>
       <ScreenHeader
         tone="cyan"
-        eyebrow={`${vm.targetName} · NORAD ${vm.noradId}`}
+        eyebrow={vm.eyebrow}
         title={"Find your\nmoving star."}
-        subtitle={`Hold your phone upright and follow the guide toward ${vm.targetName}.`}
+        subtitle="Point the BACK of your phone at the sky and follow the guide to your satellite."
+      />
+
+      <CategoryChips
+        categories={vm.satellites}
+        value={vm.selectedSatellite}
+        onChange={vm.selectSatellite}
       />
 
       <SkyCompass
@@ -28,6 +37,14 @@ export default function SkyFinderScreen() {
         aligned={vm.aligned}
         guidance={vm.guidance}
         targetElevation={vm.target.elevation}
+      />
+
+      <Button
+        label="Open camera"
+        icon="camera"
+        tone="cyan"
+        onPress={vm.camera.openCamera}
+        className="mx-5 mt-5"
       />
 
       <Card className="mx-5 mt-6 px-2">
@@ -66,6 +83,12 @@ export default function SkyFinderScreen() {
         refreshes as your phone moves.
       </Footnote>
       <OpenSettingsButton blocked={vm.locationBlocked} className="mx-5 mt-2" />
+
+      <CameraFinder
+        camera={vm.camera}
+        targetName={vm.targetName}
+        guidance={vm.guidance}
+      />
     </StarryScreen>
   );
 }

@@ -13,7 +13,7 @@ export class File {
   get size() { return disk.size; }
   async base64() {
     if (disk.readFails) throw new Error("cannot read");
-    return "AAAA";
+    return disk.data ?? "AAAA";
   }
 }`,
 );
@@ -47,6 +47,19 @@ test("a good upload sends a data URI and returns the https URL", async () => {
   assert.equal(body.file, "data:image/png;base64,AAAA");
   assert.equal(body.folder, "orbit/test");
   assert.equal(body.upload_preset, "unsigned");
+});
+
+test("a HEIC saved as .jpg is sent as HEIC and shown as JPEG", async () => {
+  disk.data = Buffer.from("\0\0\0\x18ftypheic....").toString("base64");
+  let body;
+  globalThis.fetch = async (url, init) => {
+    body = JSON.parse(init.body);
+    return new Response(JSON.stringify({ secure_url: "https://res.cloudinary.com/x.heic" }));
+  };
+  const url = await uploadPhoto("file:///copy.jpg", { folder: "f" });
+  disk.data = undefined;
+  assert.equal(url, "https://res.cloudinary.com/x.jpg");
+  assert.equal(body.file, `data:image/heic;base64,${Buffer.from("\0\0\0\x18ftypheic....").toString("base64")}`);
 });
 
 test("photos over the limit fail before anything is sent", async () => {

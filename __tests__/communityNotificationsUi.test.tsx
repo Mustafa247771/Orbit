@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { CommunityHeader } from "@/features/community/components/CommunityHeader";
 import { NotificationsSheet } from "@/features/community/components/NotificationsSheet";
-import type { NotificationView } from "@/features/community/model/communityViews";
 import type { CommunityNotification } from "@/features/community/model/notificationTypes";
+import type { NotificationView } from "@/features/community/viewmodels/communityViews";
 import { useNotificationsInbox } from "@/features/community/viewmodels/useNotificationsInbox";
 
 const NOW = 1_800_000_000_000;
@@ -50,6 +50,7 @@ const FOLLOWED = "Lee started following you";
 
 const handlers = () => ({
   onClose: jest.fn(),
+  onOpen: jest.fn(),
   onMarkAllRead: jest.fn(),
   onClear: jest.fn(),
   onClearAll: jest.fn(),
@@ -72,6 +73,13 @@ function sheet(
 }
 
 describe("NotificationsSheet", () => {
+  it("opens the post behind a tapped alert", async () => {
+    const fns = handlers();
+    await render(sheet({ items: [view("a", STARRED, 5)] }, fns));
+    await fireEvent.press(screen.getByText(STARRED));
+    expect(fns.onOpen).toHaveBeenCalledWith("p1");
+  });
+
   it("lists each alert with its observer, text, age and an unread dot", async () => {
     await render(
       sheet({
@@ -271,6 +279,7 @@ describe("opening and closing the inbox", () => {
           loading={inbox.loading}
           error={inbox.error}
           onClose={inbox.close}
+          onOpen={jest.fn()}
           onMarkAllRead={inbox.markAllRead}
           onClear={inbox.clear}
           onClearAll={inbox.clearAll}

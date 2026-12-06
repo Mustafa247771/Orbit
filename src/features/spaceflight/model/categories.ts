@@ -1,20 +1,38 @@
 import type { Article } from "./Article";
 
-// The API has no topics, so chips filter the loaded stories by whole words.
+// Each topic asks the API for stories whose summary mentions any of `terms`
+// (a loose text match), then keeps only those that use `pattern` as whole words.
 export const CATEGORIES = [
-  { id: "all", label: "All", pattern: null },
-  { id: "launches", label: "Launches", pattern: /\b(launch\w*|rockets?|boosters?)\b/i },
+  { id: "all", label: "All", pattern: null, terms: [] },
+  {
+    id: "launches",
+    label: "Launches",
+    pattern: /\b(launch\w*|rockets?|boosters?)\b/i,
+    terms: ["launch", "rocket", "booster"],
+  },
   {
     id: "station",
     label: "Station",
     pattern: /\b(iss|space station|spacewalks?)\b/i,
+    terms: ["space station", "spacewalk"],
   },
-  { id: "moon", label: "Moon", pattern: /\b(moon|lunar|artemis)\b/i },
-  { id: "mars", label: "Mars", pattern: /\b(mars|martian)\b/i },
+  {
+    id: "moon",
+    label: "Moon",
+    pattern: /\b(moon|lunar|artemis)\b/i,
+    terms: ["moon", "lunar", "artemis"],
+  },
+  {
+    id: "mars",
+    label: "Mars",
+    pattern: /\b(mars|martian)\b/i,
+    terms: ["mars", "martian"],
+  },
   {
     id: "science",
     label: "Science",
     pattern: /\b(telescopes?|galax(y|ies)|nebula\w*|exoplanets?|asteroids?)\b/i,
+    terms: ["telescope", "galaxy", "galaxies", "nebula", "exoplanet", "asteroid"],
   },
 ] as const;
 

@@ -1,5 +1,3 @@
-import { playSound } from "@/core/audio";
-import { selectionHaptic } from "@/core/preferences";
 import { Pressable } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -40,11 +38,7 @@ export function MenuButton({
     >
       <Animated.View style={fade}>
         <Pressable
-          onPress={() => {
-            selectionHaptic();
-            playSound("menuSwoosh");
-            onPress();
-          }}
+          onPress={onPress}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={open ? "Back to Earth" : "Open menu"}

@@ -1,11 +1,12 @@
-import { isSunlit } from "@/core/orbit/sun";
 import { useGLTF } from "@react-three/drei/native";
 import { useFrame } from "@react-three/fiber/native";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import type { SatelliteFamily, Vec3 } from "../viewmodels/useEarthViewModel";
-import type { OrbitCatalogue } from "@/core/satellites/OrbitCatalogue";
+import type {
+  FocusedState,
+  SatelliteFamily,
+} from "../viewmodels/useEarthViewModel";
 import { SATELLITE_MODELS } from "./satelliteModels";
 
 const MODEL_SIZE = 0.05;
@@ -18,17 +19,13 @@ const ahead = new THREE.Vector3();
 type FocusedSatelliteProps = {
   id: number;
   family: SatelliteFamily;
-  orbitCatalogue: OrbitCatalogue;
-  getDate: () => Date;
-  getSunDirection: () => Vec3;
+  getFocusedState: (id: number) => FocusedState | null;
 };
 
 export function FocusedSatellite({
   id,
   family,
-  orbitCatalogue,
-  getDate,
-  getSunDirection,
+  getFocusedState,
 }: FocusedSatelliteProps) {
   const file = SATELLITE_MODELS[family] as unknown as string;
   const { scene } = useGLTF(file, false, false);
@@ -42,10 +39,10 @@ export function FocusedSatellite({
     const light = sun.current;
     if (!object || !light) return;
 
-    const state = orbitCatalogue.sceneState(id, getDate());
+    const state = getFocusedState(id);
     object.visible = state !== null;
     if (!state) return;
-    const { position, velocity } = state;
+    const { position, velocity, sunDirection: s, sunlit } = state;
 
     object.position.set(position.x, position.y, position.z);
 
@@ -56,13 +53,8 @@ export function FocusedSatellite({
       .add(object.position);
     object.lookAt(ahead);
 
-    const s = getSunDirection();
     light.position.set(s.x, s.y, s.z).multiplyScalar(10);
-
-    // Scene positions are in Earth radii, with the same axes as the light.
-    light.intensity = isSunlit(position, s, 1)
-      ? SUN_INTENSITY
-      : SHADOW_INTENSITY;
+    light.intensity = sunlit ? SUN_INTENSITY : SHADOW_INTENSITY;
   });
 
   return (

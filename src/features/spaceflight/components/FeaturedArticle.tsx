@@ -6,17 +6,26 @@ import { Label } from "@/components/ui/Label";
 import { Tag } from "@/components/ui/Tag";
 import colors from "@/theme/colors";
 import type { ArticleView } from "../viewmodels/useSpaceflightViewModel";
+import { SaveArticleButton } from "./SaveArticleButton";
 
 type FeaturedArticleProps = {
   article: ArticleView;
   onOpen: () => void;
+  /** Omitted for guests, who have no account to save to. */
+  saved?: boolean;
+  onToggleSaved?: () => void;
 };
 
-export function FeaturedArticle({ article, onOpen }: FeaturedArticleProps) {
+export function FeaturedArticle({
+  article,
+  onOpen,
+  saved = false,
+  onToggleSaved,
+}: FeaturedArticleProps) {
   return (
     <HeroImageCard
       imageUrl={article.imageUrl}
-      tag={<Tag label="Featured" tone="cyan" />}
+      tag={<Tag label="Newest" tone="cyan" />}
       onPress={onOpen}
       accessibilityLabel={`${article.title}. ${article.meta}`}
     >
@@ -31,7 +40,10 @@ export function FeaturedArticle({ article, onOpen }: FeaturedArticleProps) {
         {article.summary}
       </Text>
       <View className="mt-1 flex-row items-center justify-between">
-        <Label>Read on {article.site}</Label>
+        <Label className="flex-1">Read on {article.site}</Label>
+        {onToggleSaved ? (
+          <SaveArticleButton saved={saved} onPress={onToggleSaved} />
+        ) : null}
         <View className="h-11 w-11 items-center justify-center rounded-full bg-cyan">
           <Icon name="open" color={colors.space} />
         </View>

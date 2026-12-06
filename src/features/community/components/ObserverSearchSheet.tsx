@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { TextField } from "@/components/ui/TextField";
-import type { ObserverView } from "../model/communityViews";
+import type { ObserverView } from "../viewmodels/communityViews";
 
 type ObserverSearchSheetProps = {
   visible: boolean;

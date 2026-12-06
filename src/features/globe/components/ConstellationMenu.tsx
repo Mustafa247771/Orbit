@@ -1,6 +1,5 @@
 import { Label } from "@/components/ui/Label";
-import { selectionHaptic } from "@/core/preferences";
-import { router, type Href } from "expo-router";
+import type { Href } from "expo-router";
 import { useEffect, useMemo } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import Animated, {
@@ -21,43 +20,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
 import colors from "@/theme/colors";
+import type { LabelSide, MenuStar } from "../model/menuStars";
 import { CAMERA_FOV } from "./cameraSettings";
 import { MENU_TURN, MENU_TURN_MS, turnEasing } from "./menuTurn";
-
-type LabelSide = "left" | "right" | "above";
-
-type MenuStar = {
-  label: string;
-  star: string;
-  href: Href;
-  /** 0–1 across the chart. */
-  x: number;
-  /** 0–1 down the chart. */
-  y: number;
-  side: LabelSide;
-};
-
-// The Big Dipper with Polaris, then "arc to Arcturus, spike to Spica" off the end of
-// the handle. Dubhe is left out, so Polaris joins Merak straight along the pointer line.
-// prettier-ignore
-const STARS: MenuStar[] = [
-  { label: "Profile", star: "Polaris", href: "/profile", x: 0.06, y: 0.16, side: "above" },
-  { label: "Passes", star: "Merak", href: "/passes/25544", x: 0.6, y: 0.02, side: "right" },
-  { label: "Sky Finder", star: "Phecda", href: "/sky-finder/25544", x: 0.64, y: 0.19, side: "right" },
-  { label: "Log sighting", star: "Megrez", href: "/sightings/new", x: 0.38, y: 0.24, side: "left" },
-  { label: "Launches", star: "Alioth", href: "/launches", x: 0.34, y: 0.39, side: "left" },
-  { label: "News", star: "Mizar", href: "/spaceflight", x: 0.4, y: 0.52, side: "left" },
-  { label: "Space picture", star: "Alkaid", href: "/apod", x: 0.53, y: 0.63, side: "left" },
-  { label: "Community", star: "Arcturus", href: "/community", x: 0.7, y: 0.77, side: "left" },
-  { label: "Achievements", star: "Spica", href: "/achievements", x: 0.48, y: 1, side: "right" },
-];
-
-// Star index pairs, in the order the line draws them. [3, 1] closes the Dipper's bowl.
-// prettier-ignore
-const LINES = [
-  [0, 1], [1, 2], [2, 3], [3, 1],
-  [3, 4], [4, 5], [5, 6], [6, 7], [7, 8],
-];
 
 const SIDE_MARGIN = 24;
 const TOP_SPACE = 160;
@@ -78,14 +43,14 @@ const LABEL_ALIGN: Record<LabelSide, string> = {
 type Point = { x: number; y: number };
 
 /** One SVG path through all the lines, and how far along it each star lights up (0–1). */
-function buildChart(points: Point[]) {
+function buildChart(points: Point[], lines: readonly (readonly [number, number])[]) {
   let d = "";
   let length = 0;
   let last = -1;
   const reachedAt = points.map(() => -1);
-  reachedAt[LINES[0][0]] = 0;
+  reachedAt[lines[0][0]] = 0;
 
-  for (const [from, to] of LINES) {
+  for (const [from, to] of lines) {
     const a = points[from];
     const b = points[to];
     if (from !== last) d += `M${a.x} ${a.y} `;
@@ -113,6 +78,7 @@ type ChartStarProps = {
   phase: number;
   draw: SharedValue<number>;
   twinkle: SharedValue<number>;
+  onOpen: (href: Href) => void;
 };
 
 function ChartStar({
@@ -122,6 +88,7 @@ function ChartStar({
   phase,
   draw,
   twinkle,
+  onOpen,
 }: ChartStarProps) {
   // Blinks on (on, dim, on) when the line reaches it, then twinkles.
   const starStyle = useAnimatedStyle(() => {
@@ -154,10 +121,7 @@ function ChartStar({
     ),
   }));
 
-  const go = () => {
-    selectionHaptic();
-    router.push(item.href);
-  };
+  const go = () => onOpen(item.href);
 
   return (
     <>
@@ -202,12 +166,19 @@ function ChartStar({
 type ConstellationMenuProps = {
   open: boolean;
   reduceMotion: boolean;
+  stars: readonly MenuStar[];
+  /** Pairs of star indexes, in the order the line draws them. */
+  lines: readonly (readonly [number, number])[];
+  onOpenStar: (href: Href) => void;
 };
 
 /** The menu: nine stars that sit off to the right of the globe until the camera turns to them. */
 export function ConstellationMenu({
   open,
   reduceMotion,
+  stars,
+  lines,
+  onOpenStar,
 }: ConstellationMenuProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -216,13 +187,13 @@ export function ConstellationMenu({
     const top = insets.top + TOP_SPACE;
     const chartWidth = width - SIDE_MARGIN * 2;
     const chartHeight = height - top - insets.bottom - BOTTOM_SPACE;
-    return STARS.map((star) => ({
+    return stars.map((star) => ({
       x: SIDE_MARGIN + star.x * chartWidth,
       y: top + star.y * chartHeight,
     }));
-  }, [width, height, insets.top, insets.bottom]);
+  }, [stars, width, height, insets.top, insets.bottom]);
 
-  const chart = useMemo(() => buildChart(points), [points]);
+  const chart = useMemo(() => buildChart(points, lines), [points, lines]);
 
   const turn = useSharedValue(0);
   const draw = useSharedValue(0);
@@ -302,7 +273,7 @@ export function ConstellationMenu({
               />
             </Svg>
           </View>
-          {STARS.map((item, i) => (
+          {stars.map((item, i) => (
             <ChartStar
               key={item.label}
               item={item}
@@ -311,6 +282,7 @@ export function ConstellationMenu({
               phase={i * 0.37}
               draw={draw}
               twinkle={twinkle}
+              onOpen={onOpenStar}
             />
           ))}
         </View>

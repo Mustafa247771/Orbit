@@ -57,9 +57,17 @@
       "expo-font",
       "expo-image",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Orbit to use the camera to record space sightings and point you toward satellites.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow Orbit to use the camera to record a space sighting.",
+          "cameraPermission": "Allow Orbit to use the camera to record space sightings and point you toward satellites.",
           "microphonePermission": false,
           "photosPermission": "Allow Orbit to choose a photo for your observation journal."
         }

@@ -5,13 +5,16 @@ import { FormMessage } from "@/components/ui/FormMessage";
 import { Label } from "@/components/ui/Label";
 import { Sheet } from "@/components/ui/Sheet";
 import { TextField } from "@/components/ui/TextField";
-import { REPORT_REASONS, type ReportReason } from "../model/communityTypes";
-import { REPORT_NOTE_MAX, type ReportErrors } from "../model/reportValidation";
+import type { ReportReason } from "../model/communityTypes";
+import type { ReportErrors } from "../model/reportValidation";
+import type { CounterView } from "../viewmodels/communityViews";
 
 type ReportSheetProps = {
   visible: boolean;
   reason: ReportReason | null;
+  reasons: readonly { value: ReportReason; label: string }[];
   note: string;
+  noteCounter: CounterView;
   errors: ReportErrors;
   error: string | null;
   busy: boolean;
@@ -24,7 +27,9 @@ type ReportSheetProps = {
 export function ReportSheet({
   visible,
   reason,
+  reasons,
   note,
+  noteCounter,
   errors,
   error,
   busy,
@@ -48,7 +53,7 @@ export function ReportSheet({
       >
         <Label>Choose a reason</Label>
         <View className="flex-row flex-wrap gap-2">
-          {REPORT_REASONS.map((item) => (
+          {reasons.map((item) => (
             <Button
               key={item.value}
               label={item.label}
@@ -69,9 +74,7 @@ export function ReportSheet({
           autoCapitalize="sentences"
           error={errors.note}
         />
-        <Label
-          tone={note.trim().length > REPORT_NOTE_MAX ? "danger" : "muted"}
-        >{`${note.trim().length}/${REPORT_NOTE_MAX}`}</Label>
+        <Label tone={noteCounter.over ? "danger" : "muted"}>{noteCounter.text}</Label>
         <FormMessage>{error}</FormMessage>
         <Button label="Send report" loading={busy} onPress={onSubmit} />
       </ScrollView>

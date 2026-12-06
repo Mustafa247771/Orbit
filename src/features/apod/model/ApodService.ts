@@ -13,7 +13,9 @@ const BASE_URL = "https://api.nasa.gov/planetary/apod";
 // NASA's own APOD pages: one WordPress post per day, with the picture, text and credit.
 const SITE_URL = "https://science.nasa.gov/wp-json/wp/v2/image-article";
 const API_PAUSE_MS = 600_000;
-const TIMEOUT_MS = 10_000;
+// Shorter than the pages' limit: the pages are still there to try when the API stalls.
+export const API_TIMEOUT_MS = 4000;
+const SITE_TIMEOUT_MS = 10_000;
 const RETRY_DELAY_MS = 800;
 const DEMO_KEY = "DEMO_KEY";
 
@@ -38,9 +40,9 @@ function buildUrl(params: Record<string, string>): string {
   return `${BASE_URL}?${query.toString()}`;
 }
 
-async function fetchOnce(url: string): Promise<unknown> {
+async function fetchOnce(url: string, timeoutMs: number): Promise<unknown> {
   try {
-    return await requestJson(url, { timeoutMs: TIMEOUT_MS });
+    return await requestJson(url, { timeoutMs });
   } catch (error) {
     if (!(error instanceof RequestError)) throw error;
     if (error.kind === "timeout")
@@ -55,13 +57,13 @@ async function fetchOnce(url: string): Promise<unknown> {
 
 // One retry after a short pause for dropped connections. Server errors are not retried:
 // the NASA pages below answer instead.
-async function fetchJson(url: string): Promise<unknown> {
+async function fetchJson(url: string, timeoutMs: number): Promise<unknown> {
   try {
-    return await fetchOnce(url);
+    return await fetchOnce(url, timeoutMs);
   } catch (error) {
     if (!(isApodError(error) && error.code === "network")) throw error;
     await wait(RETRY_DELAY_MS);
-    return fetchOnce(url);
+    return fetchOnce(url, timeoutMs);
   }
 }
 
@@ -77,16 +79,12 @@ export function resetApiPause() {
   apiPausedUntil = 0;
 }
 
-// Only "no connection" rules the NASA pages out: a slow or failing API says nothing
-// about them.
-const canUsePages = (error: unknown) =>
-  !isApodError(error) || error.code !== "network";
-
 const unexpected = () =>
   new ApodError("bad-response", "NASA sent something unexpected.");
 
-// Runs one NASA API call unless the API is paused. A failure other than "offline" is
-// returned, not thrown, so the caller can fall back to the NASA pages.
+// Runs one NASA API call unless the API is paused. A failure is returned, not thrown, so
+// the caller can fall back to the NASA pages. "network" does not pause the API: it may
+// just be the phone that is offline.
 async function tryApi<T>(
   call: () => Promise<T>,
 ): Promise<{ value: T | null; failure: unknown }> {
@@ -94,7 +92,6 @@ async function tryApi<T>(
   try {
     return { value: await call(), failure: null };
   } catch (error) {
-    if (!canUsePages(error)) throw error;
     if (
       isApodError(error) &&
       (error.code === "server" ||
@@ -110,6 +107,8 @@ function siteUrl(start: string, end: string): string {
   const query = new URLSearchParams({
     after: `${addDays(start, -1)}T23:59:59`,
     before: `${addDays(end, 1)}T00:00:00`,
+    // Without it other NASA articles crowd the APOD days out of the one page read.
+    search: "APOD",
     per_page: "100",
     orderby: "date",
     order: "desc",
@@ -122,13 +121,16 @@ async function getRangeFromSite(
   start: string,
   end: string,
 ): Promise<ApodEntry[]> {
-  const entries = parseApodPosts(await fetchJson(siteUrl(start, end)));
+  const url = siteUrl(start, end);
+  const entries = parseApodPosts(await fetchJson(url, SITE_TIMEOUT_MS));
   return entries.filter((entry) => entry.date >= start && entry.date <= end);
 }
 
 export async function getDay(date: string): Promise<ApodEntry> {
   const api = await tryApi(async () => {
-    const entry = parseApodEntry(await fetchJson(buildUrl({ date })));
+    const entry = parseApodEntry(
+      await fetchJson(buildUrl({ date }), API_TIMEOUT_MS),
+    );
     if (!entry || isPlaceholderEntry(entry)) throw unexpected();
     return entry;
   });
@@ -148,7 +150,8 @@ export async function getRange(
   end: string,
 ): Promise<ApodEntry[]> {
   const api = await tryApi(async () => {
-    const raw = await fetchJson(buildUrl({ start_date: start, end_date: end }));
+    const url = buildUrl({ start_date: start, end_date: end });
+    const raw = await fetchJson(url, API_TIMEOUT_MS);
     const entries = parseApodList(raw);
     if (!entries.length && Array.isArray(raw) && raw.length) throw unexpected();
     return entries;

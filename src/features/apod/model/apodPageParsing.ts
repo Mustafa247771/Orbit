@@ -59,6 +59,25 @@ function cleanCredit(html: string): string | null {
   return text.length > MAX_CREDIT ? `${text.slice(0, MAX_CREDIT - 1).trimEnd()}…` : text;
 }
 
+// The page footer (tomorrow's teaser, promos, announcements) sits inside the description,
+// after a blank line. A few days really have more text there: a long second paragraph, or
+// the rest of a poem that opens with a short one.
+function explanationText(html: string): string {
+  const [first = "", ...rest] = html
+    .split(/(?:<br\b[^>]*>(?:\s|&nbsp;|&#160;)*){2,}/i)
+    .map(plain)
+    .filter(Boolean);
+  const intro = first.replace(/^explanation:\s*/i, "");
+  const kept = [intro];
+  for (const paragraph of rest) {
+    if (/APOD|Tomorrow[’']s picture/i.test(paragraph)) break;
+    if (paragraph.length < 400 && intro.length >= 200) break;
+    kept.push(paragraph);
+  }
+  // The teaser sometimes follows a single line break.
+  return kept.join(" ").replace(/\s*Tomorrow[’']s picture\s*:[\s\S]*$/i, "");
+}
+
 export type PageExtras = {
   /** Used when the page has no <h1>. */
   title?: string;
@@ -80,7 +99,7 @@ export function parseApodPage(html: string, date: string, extras: PageExtras = {
   const media = h1 ? hero.slice(0, h1.index) : hero;
 
   const description = /media-detail-hero__description[^>]*>([\s\S]*?)<\/p>/i.exec(hero);
-  const explanation = description ? plain(description[1]).replace(/^explanation:\s*/i, "") : "";
+  const explanation = description ? explanationText(description[1]) : "";
 
   let copyright: string | null = null;
   for (const row of hero.matchAll(/<th[^>]*>([\s\S]*?)<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/gi)) {
@@ -133,12 +152,13 @@ export function parseApodPost(raw: unknown): ApodEntry | null {
   if (!isRecord(raw) || typeof raw.date !== "string") return null;
   const html = rendered(raw.content);
   if (html.length === 0) return null;
+  const heading = decodeEntities(rendered(raw.title));
+  // Other NASA articles share this post type and must not stand in for the day's picture.
+  if (typeof raw.link === "string" && !raw.link.includes("/apod-") && !heading.startsWith("APOD:"))
+    return null;
   const featured = isRecord(raw.featured_image) ? raw.featured_image : {};
   // "APOD: 2024 June 1 – Stereo Helene" -> "Stereo Helene"
-  const title = decodeEntities(rendered(raw.title)).replace(
-    /^APOD:\s*\d{4}\s+[a-z]+\s+\d{1,2}\s*[–-]\s*/i,
-    "",
-  );
+  const title = heading.replace(/^APOD:\s*\d{4}\s+[a-z]+\s+\d{1,2}\s*[–-]\s*/i, "");
   return parseApodPage(html, raw.date.slice(0, 10), {
     title,
     link: typeof raw.link === "string" ? raw.link : undefined,

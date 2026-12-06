@@ -4,7 +4,8 @@ import type { ApodEntry } from "./Apod";
 import { emptyApodCache, mergeEntries, parseCache } from "./apodCache";
 import type { ApodCache } from "./apodCache";
 
-const FILE_NAME = "apod-cache.json";
+// v2: older copies hold page footer text in the explanation, and past days never expire.
+const FILE_NAME = "apod-cache-v2.json";
 
 export async function readCache(): Promise<ApodCache> {
   try {

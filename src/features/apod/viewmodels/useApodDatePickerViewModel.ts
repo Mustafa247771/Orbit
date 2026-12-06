@@ -6,6 +6,7 @@ import {
   monthGrid,
   validateApodDate,
 } from "../model/apodDates";
+import { ARCHIVE_NOTE, dayView } from "./apodViews";
 
 export function useApodDatePickerViewModel(
   selected: string,
@@ -40,7 +41,10 @@ export function useApodDatePickerViewModel(
     error,
     month,
     title,
-    weeks: monthGrid(year, monthNumber),
+    weeks: monthGrid(year, monthNumber).map((week) =>
+      week.map((date) => (date ? dayView(date, selected, today) : null)),
+    ),
+    archiveNote: ARCHIVE_NOTE,
     previousDisabled: month.slice(0, 7) <= FIRST_APOD_DATE.slice(0, 7),
     nextDisabled: month.slice(0, 7) >= today.slice(0, 7),
     previousMonth: () => setMonth(previous),

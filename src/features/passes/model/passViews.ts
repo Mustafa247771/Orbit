@@ -7,7 +7,7 @@ export function passQuality(pass: PredictedPass): PassQuality {
     ? "Unknown"
     : pass.opticallyVisible
       ? "Good"
-      : "Fair";
+      : "Not visible";
 }
 
 export function passView(pass: PredictedPass): Pass {
@@ -17,7 +17,7 @@ export function passView(pass: PredictedPass): Pass {
     time: formatTime(pass.startAt),
     direction: pass.direction,
     duration: `${pass.durationMinutes} min`,
-    elevation: `${Math.round(pass.peakElevation)}?`,
+    elevation: `${Math.round(pass.peakElevation)}°`,
     quality: passQuality(pass),
   };
 }
@@ -28,7 +28,7 @@ export function nextPassView(pass: PredictedPass): NextPass {
     time: formatTime(pass.startAt),
     when: formatDay(pass.startAt),
     visible: `${pass.durationMinutes} min`,
-    maxElevation: `${Math.round(pass.peakElevation)}?`,
+    maxElevation: `${Math.round(pass.peakElevation)}°`,
     clouds:
       pass.cloudPercent === null
         ? "Unknown"
@@ -41,12 +41,23 @@ export function passDetailRows(pass: PredictedPass) {
     { label: "Starts", value: formatDateTime(pass.startAt) },
     {
       label: "Peak",
-      value: `${formatTime(pass.peakAt)} ? ${Math.round(pass.peakElevation)}?`,
+      value: `${formatTime(pass.peakAt)} · ${Math.round(pass.peakElevation)}°`,
     },
+    ...(pass.visibleFrom !== null && pass.visibleUntil !== null
+      ? [
+          {
+            label: "Visible",
+            value:
+              pass.visibleFrom === pass.visibleUntil
+                ? `around ${formatTime(pass.visibleFrom)}`
+                : `${formatTime(pass.visibleFrom)} to ${formatTime(pass.visibleUntil)}`,
+          },
+        ]
+      : []),
     { label: "Ends", value: formatTime(pass.endAt) },
     {
       label: "Direction",
-      value: `${pass.direction} ? ${pass.durationMinutes} min`,
+      value: `${pass.direction} · ${pass.durationMinutes} min`,
     },
     {
       label: "Cloud cover",

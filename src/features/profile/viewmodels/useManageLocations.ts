@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert } from "react-native";
 
-import { PROFILE_NOT_READY, type SavedLocation } from "../model/Profile";
-import { validateLocationInput } from "../model/profileValidation";
+import {
+  PROFILE_NOT_READY,
+  PROFILE_SAVE_FAILED,
+  type SavedLocation,
+} from "../model/Profile";
+import { PLACE_NAME_MAX, validateLocationInput } from "../model/profileValidation";
 import {
   removeLocation,
   renameLocation,
   setDefaultLocation,
 } from "../model/savedLocations";
 import { useAccountProfile } from "./ProfileProvider";
+import { placeViews } from "./profileViews";
 
 export function useManageLocations() {
   const account = useAccountProfile();
@@ -59,6 +63,8 @@ export function useManageLocations() {
     if (request.current !== token) return false;
     active.current = false;
     setSaving(false);
+    // The sheet covers the page, so the failure has to show inside it.
+    if (!saved) setError(PROFILE_SAVE_FAILED);
     return saved;
   }
 
@@ -86,54 +92,51 @@ export function useManageLocations() {
     return persist(setDefaultLocation(locations, id));
   }
 
-  function deleteLocation(id: string) {
-    if (active.current) return;
+  // What the screen asks before deleting. `confirm` does nothing once the sheet
+  // has been closed or another change was started.
+  function askDelete(id: string) {
+    if (active.current) return null;
     const place = locations.find((item) => item.id === id);
-    if (!place) return;
+    if (!place) return null;
     const token = ++request.current;
-    Alert.alert(
-      "Delete observing location?",
-      `Remove ${place.name}?${place.isDefault ? " Another saved location will become the default if one remains." : ""}`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            if (request.current !== token) return;
-            if (await persist(removeLocation(locations, id))) {
-              setRenameNames((previous) => {
-                const next = { ...previous };
-                delete next[id];
-                return next;
-              });
-              setRenameErrors((previous) => {
-                const next = { ...previous };
-                delete next[id];
-                return next;
-              });
-            }
-          },
-        },
-      ],
-    );
+    return {
+      title: "Delete observing location?",
+      message: `Remove ${place.name}?${place.isDefault ? " Another saved location will become the default if one remains." : ""}`,
+      confirm: async () => {
+        if (request.current !== token) return;
+        if (!(await persist(removeLocation(locations, id)))) return;
+        setRenameNames((previous) => {
+          const next = { ...previous };
+          delete next[id];
+          return next;
+        });
+        setRenameErrors((previous) => {
+          const next = { ...previous };
+          delete next[id];
+          return next;
+        });
+      },
+    };
   }
 
   return {
     open,
-    // Everything ManageLocationsSheet needs, in its own prop names.
+    askDelete,
+    // Everything ManageLocationsSheet needs but its delete button, in its own prop names.
     sheet: {
       visible,
-      locations,
+      places: placeViews(locations).map((place) => ({
+        ...place,
+        draftName: renameNames[place.id] ?? place.name,
+        error: renameErrors[place.id] ?? null,
+      })),
+      nameMax: PLACE_NAME_MAX,
       saving,
-      renameNames,
-      renameErrors,
       error,
       onClose: close,
       onChangeName: setRenameName,
       onRename: rename,
       onSetDefault: setDefault,
-      onDelete: deleteLocation,
     },
   };
 }

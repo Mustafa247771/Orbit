@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 mockModule(
-  "./cloudDoc",
+  "@/core/storage/cloudDoc",
   `
 export const readAccountDoc = (...args) => globalThis.apodStore.read(...args);
 export const writeAccountDoc = (...args) => globalThis.apodStore.write(...args);
 `,
 );
-const { useAccountSet } = await import("../src/core/storage/accountSet.ts");
+const { useAccountSet } = await import("../src/viewmodels/useAccountSet.ts");
 const {
   accountSetState,
   enqueueMutation,

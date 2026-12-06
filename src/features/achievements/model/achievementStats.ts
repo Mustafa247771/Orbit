@@ -6,6 +6,18 @@ import { listSightings } from "@/features/sightings/model/LocalSightingRepositor
 import type { AchievementStats } from "./Achievement";
 import { sightingStats } from "./badges";
 
+// The journal is stored per phone, so another phone must not lower the saved counts.
+function keepHighest(
+  previous: AchievementStats,
+  local: ReturnType<typeof sightingStats>,
+): ReturnType<typeof sightingStats> {
+  return {
+    sightings: Math.max(previous.sightings, local.sightings),
+    issSightings: Math.max(previous.issSightings, local.issSightings),
+    nightSightings: Math.max(previous.nightSightings, local.nightSightings),
+  };
+}
+
 /**
  * Reads every counted source. A source that fails (offline) keeps its fields
  * from `previous`, and `complete` is false.
@@ -31,7 +43,7 @@ export async function loadAchievementStats(
 
   const stats: AchievementStats = {
     ...previous,
-    ...(sightings.status === "fulfilled" ? sightingStats(sightings.value) : {}),
+    ...(sightings.status === "fulfilled" ? keepHighest(previous, sightingStats(sightings.value)) : {}),
     ...(favoritesList ? { apodFavorites: favoritesList.length } : {}),
     ...(trackedIds ? { trackedSatellites: trackedIds.length } : {}),
     ...(posts.status === "fulfilled" ? { posts: posts.value } : {}),

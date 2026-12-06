@@ -101,7 +101,9 @@ export function useApodDay() {
   const { result } = state;
   const loading = state.key !== `${selected}|${today}`;
   // When today's picture is missing the day before is shown; step back from that one.
-  const anchor = result?.fallbackFrom ? result.entry.date : selected;
+  // While loading, `result` still belongs to the previous selection.
+  const anchor =
+    !loading && result?.fallbackFrom ? result.entry.date : selected;
 
   return {
     today,

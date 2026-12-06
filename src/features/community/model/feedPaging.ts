@@ -1,6 +1,7 @@
 // Pure feed helpers. Keep this file free of runtime imports other than siblings so Node tests can load it.
 import type { AuthorSnapshot, CommunityPost, FeedPage, PublishDraft } from "./communityTypes";
 import { cellOf } from "./geoCells";
+import { coarseCoordinate, publicCity } from "./publicLocation";
 
 export const FEED_PAGE_SIZE = 10;
 
@@ -45,8 +46,8 @@ export function makeFeedPage(posts: CommunityPost[]): FeedPage {
 }
 
 export function makePost(author: AuthorSnapshot, draft: PublishDraft, id: string): CommunityPost {
-  const latitude = draft.latitude ?? null;
-  const longitude = draft.longitude ?? null;
+  const latitude = coarseCoordinate(draft.latitude);
+  const longitude = coarseCoordinate(draft.longitude);
   return {
     id,
     author: { ...author },
@@ -54,7 +55,7 @@ export function makePost(author: AuthorSnapshot, draft: PublishDraft, id: string
     caption: draft.caption.trim(),
     objectName: draft.objectName.trim(),
     photoUrl: draft.photoUrl,
-    city: draft.city ?? null,
+    city: publicCity(draft.city),
     latitude,
     longitude,
     cell: latitude !== null && longitude !== null ? cellOf(latitude, longitude) : null,

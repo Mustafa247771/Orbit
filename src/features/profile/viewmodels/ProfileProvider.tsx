@@ -10,6 +10,8 @@ import {
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import {
   EMPTY_ACCOUNT_PROFILE,
+  PROFILE_LOAD_FAILED,
+  PROFILE_SAVE_FAILED,
   type AccountProfile,
   type AccountSettings,
   type NotificationSettings,
@@ -17,10 +19,6 @@ import {
 } from "../model/Profile";
 import { readProfile, writeProfile, type LoadedProfile } from "../model/ProfileRepository";
 import { ensureOneDefault } from "../model/savedLocations";
-
-const SAVE_FAILED = "Your changes could not be saved. Please try again.";
-const LOAD_FAILED =
-  "Your saved settings could not be loaded, so changes are paused. Check your connection and reopen the app.";
 
 type AccountState = LoadedProfile & {
   uid: string;
@@ -36,6 +34,10 @@ type SettingsPatch = Partial<Omit<AccountSettings, "notifications">> & {
 type AccountProfileValue = {
   profile: AccountProfile | null;
   loading: boolean;
+  /** The saved profile could not be read: the values are defaults and nothing can be saved. */
+  loadFailed: boolean;
+  /** Reads the profile again, e.g. after a failed load. */
+  reload: () => void;
   error: string | null;
   notice: string | null;
   defaultLocation: SavedLocation | null;
@@ -50,6 +52,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const uid = useAuthSession().user?.uid ?? null;
   const [account, setAccount] = useState<AccountState | null>(null);
   const [seenUid, setSeenUid] = useState(uid);
+  const [attempt, setAttempt] = useState(0);
   // Saves can start from a stale render (an upload finishing later), so they
   // always build on the newest state.
   const latest = useRef<AccountState | null>(null);
@@ -74,16 +77,28 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
     readProfile(uid)
       .then((loaded) =>
-        show({ ...loaded, uid, error: loaded.initialized ? null : LOAD_FAILED }),
+        show({ ...loaded, uid, error: loaded.initialized ? null : PROFILE_LOAD_FAILED }),
       )
       .catch(() =>
-        show({ profile: EMPTY_ACCOUNT_PROFILE, initialized: false, notice: null, uid, error: LOAD_FAILED }),
+        show({
+          profile: EMPTY_ACCOUNT_PROFILE,
+          initialized: false,
+          notice: null,
+          uid,
+          error: PROFILE_LOAD_FAILED,
+        }),
       );
 
     return () => {
       cancelled = true;
     };
-  }, [uid]);
+  }, [uid, attempt]);
+
+  function reload() {
+    latest.current = null;
+    setAccount(null);
+    setAttempt((count) => count + 1);
+  }
 
   function show(next: AccountState) {
     latest.current = next;
@@ -102,7 +117,12 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       if (latest.current?.uid === next.uid) show({ ...latest.current, notice });
       return true;
     } catch {
-      if (latest.current?.uid === next.uid) show({ ...latest.current, error: SAVE_FAILED });
+      const now = latest.current;
+      if (now?.uid === next.uid) {
+        // Saved nowhere, so it must not look saved. A newer change is left alone.
+        const profile = now.profile === next.profile ? current.profile : now.profile;
+        show({ ...now, profile, error: PROFILE_SAVE_FAILED });
+      }
       return false;
     }
   }
@@ -130,6 +150,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const value: AccountProfileValue = {
     profile,
     loading: uid !== null && profile === null,
+    loadFailed: current !== null && !current.initialized,
+    reload,
     error: current?.error ?? null,
     notice: current?.notice ?? null,
     defaultLocation: profile?.locations.find((place) => place.isDefault) ?? null,

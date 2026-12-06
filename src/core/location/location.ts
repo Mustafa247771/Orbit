@@ -4,6 +4,8 @@ import { withTimeout } from "@/core/async/withTimeout";
 
 const RECENT_FIX_MS = 30 * 60_000;
 const FRESH_FIX_TIMEOUT_MS = 10_000;
+const CURRENT_FIX_TIMEOUT_MS = 15_000;
+const GEOCODE_TIMEOUT_MS = 5_000;
 
 export type Coordinates = { latitude: number; longitude: number };
 export type CurrentCoordinates = Coordinates & { altitude?: number };
@@ -50,13 +52,17 @@ function fixOf({ latitude, longitude, altitude }: Location.LocationObjectCoords)
   return fix;
 }
 
-/** One balanced-accuracy GPS fix after asking for permission. Throws LocationError. */
+/**
+ * One balanced-accuracy GPS fix after asking for permission. Throws LocationError,
+ * also when the phone gives no fix in time.
+ */
 export async function getCurrentCoordinates(): Promise<CurrentCoordinates> {
   await ensureLocationPermission();
   try {
-    const { coords } = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
+    const { coords } = await withTimeout(
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      CURRENT_FIX_TIMEOUT_MS,
+    );
     return fixOf(coords);
   } catch {
     throw new LocationError("unavailable");
@@ -108,7 +114,10 @@ export function formatCoordinates({ latitude, longitude }: Coordinates): string 
 /** "City, Region" from the device geocoder, or the coordinates when it has no answer. */
 export async function placeLabel(coords: Coordinates): Promise<string> {
   try {
-    const [address] = await Location.reverseGeocodeAsync(coords);
+    const [address] = await withTimeout(
+      Location.reverseGeocodeAsync(coords),
+      GEOCODE_TIMEOUT_MS,
+    );
     const parts = [
       address?.city ?? address?.district,
       address?.region ?? address?.country,

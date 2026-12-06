@@ -10,6 +10,7 @@ type DeleteAccountSheetProps = {
   method: "password" | "google" | null;
   confirmText: string;
   password: string;
+  confirmWord: string;
   confirmTextError?: string;
   passwordError?: string;
   busy: boolean;
@@ -20,12 +21,13 @@ type DeleteAccountSheetProps = {
   onClose: () => void;
 };
 
-/** Danger-zone sheet: confirm by typing DELETE, then prove it is you. */
+/** Danger-zone sheet: confirm by typing the word, then prove it is you. */
 export function DeleteAccountSheet({
   visible,
   method,
   confirmText,
   password,
+  confirmWord,
   confirmTextError,
   passwordError,
   busy,
@@ -45,14 +47,18 @@ export function DeleteAccountSheet({
     >
       <View className="mt-4 gap-4">
         <Text className="text-sm leading-6 text-pale">
-          This removes your account and this device&apos;s profile data:
-          settings, saved locations and your photo. It cannot be undone.
+          This permanently deletes your account and what is saved on it, on every
+          device: settings, saved locations, profile photo, space picture
+          favourites, tracked satellites, followed observers, saved articles,
+          achievements, community posts and comments. The sighting journal on this
+          phone is deleted too. Uploaded image files may remain on the photo host.
+          It cannot be undone.
         </Text>
         <TextField
-          label="Type DELETE to confirm"
+          label={`Type ${confirmWord} to confirm`}
           value={confirmText}
           onChangeText={onChangeConfirmText}
-          placeholder="DELETE"
+          placeholder={confirmWord}
           autoCapitalize="characters"
           editable={!busy}
           error={confirmTextError}

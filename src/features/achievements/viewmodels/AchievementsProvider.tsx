@@ -1,6 +1,7 @@
 import { usePathname } from "expo-router";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -16,8 +17,8 @@ import {
 } from "@/core/async/trailingThrottle";
 import {
   enqueueNotificationUpdate,
-  notificationsAllowed,
   presentNotification,
+  requestNotificationAccess,
 } from "@/core/notifications/NotificationService";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
 import { useAccountProfile } from "@/features/profile/viewmodels/ProfileProvider";
@@ -58,6 +59,7 @@ type AchievementsValue = {
   earnedCount: number;
   loading: boolean;
   error: string | null;
+  warning: string | null;
   refresh: () => void;
 };
 
@@ -120,11 +122,13 @@ export function AchievementsProvider({ children }: { children: ReactNode }) {
       const alert = alertsOn.current ? badgeAlert(fresh) : null;
       if (!alert) return;
       fresh.forEach((id) => notified.current.add(`${currentUid}/${id}`));
-      await enqueueNotificationUpdate(async () => {
-        if (await notificationsAllowed()) {
-          await presentNotification({ ...alert, href: "/achievements" });
-        }
-      });
+      // Asks here if the system still can: the badge is already saved, so this
+      // is the only chance to announce it.
+      const { allowed } = await requestNotificationAccess();
+      if (!allowed || cancelled) return;
+      await enqueueNotificationUpdate(() =>
+        presentNotification({ ...alert, href: "/achievements" }),
+      );
     }
 
     const next = createTrailingThrottle(() => evaluate(uid), THROTTLE_MS);
@@ -146,6 +150,8 @@ export function AchievementsProvider({ children }: { children: ReactNode }) {
     throttle.current?.trigger();
   }, [pathname]);
 
+  // Stable identity: the screen refreshes on focus and must not loop on re-renders.
+  const refresh = useCallback(() => throttle.current?.runNow(), []);
   const current = progress?.uid === uid ? progress : null;
   const earned = current?.earned ?? NO_BADGES;
   const message = problem?.uid === uid ? problem.message : null;
@@ -160,9 +166,10 @@ export function AchievementsProvider({ children }: { children: ReactNode }) {
       earnedCount: Object.keys(earned).length,
       loading: uid !== null && current === null && message === null,
       error: current === null ? message : null,
-      refresh: () => throttle.current?.runNow(),
+      warning: current !== null && message !== null ? PARTIAL : null,
+      refresh,
     };
-  }, [current, earned, message, uid]);
+  }, [current, earned, message, uid, refresh]);
 
   return <AchievementsContext.Provider value={value}>{children}</AchievementsContext.Provider>;
 }

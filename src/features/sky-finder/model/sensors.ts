@@ -1,8 +1,5 @@
 import { angularDelta, normalizeDegrees } from "@/core/orbit/angles";
 
-const HEADING_SMOOTHING = 0.24;
-const TILT_SMOOTHING = 0.22;
-
 export type Heading = {
   degrees: number | null;
   reference: "true" | "magnetic" | "unavailable";
@@ -35,32 +32,14 @@ export const NO_HEADING: Heading = {
   calibrated: false,
 };
 
-// Eases toward a new reading along the shortest turn, unless the reference changed.
-export function smoothHeading(current: Heading, next: Heading): Heading {
-  if (
-    next.degrees === null ||
-    current.degrees === null ||
-    current.reference !== next.reference
-  )
-    return next;
-  return {
-    ...next,
-    degrees: normalizeDegrees(
-      current.degrees +
-        angularDelta(current.degrees, next.degrees) * HEADING_SMOOTHING,
-    ),
-  };
-}
-
-// An upright phone (beta 90 degrees) looks at the horizon; lying flat it looks straight up.
-export function elevationFromBeta(beta: number): number {
-  const pitch = Math.abs((beta * 180) / Math.PI);
-  return Math.max(0, Math.min(90, 90 - pitch));
-}
-
-export function smoothElevation(current: number | null, beta: number): number {
-  const tilt = elevationFromBeta(beta);
-  return current === null
-    ? tilt
-    : current * (1 - TILT_SMOOTHING) + tilt * TILT_SMOOTHING;
+// True minus magnetic heading, when the compass reports both.
+export function declinationFrom(reading: {
+  trueHeading: number;
+  magHeading: number;
+}): number | null {
+  const { trueHeading, magHeading } = reading;
+  const valid = [trueHeading, magHeading].every(
+    (value) => Number.isFinite(value) && value >= 0,
+  );
+  return valid ? angularDelta(magHeading, trueHeading) : null;
 }

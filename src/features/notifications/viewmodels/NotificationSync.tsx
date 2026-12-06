@@ -34,7 +34,7 @@ const cancel = (...prefixes: string[]) =>
 function usePassReminderSync() {
   const auth = useAuthSession();
   const uid = auth.user?.uid ?? null;
-  const { profile, loading } = useAccountProfile();
+  const { profile, loading, loadFailed } = useAccountProfile();
   const settings = profile?.settings ?? DEFAULT_ACCOUNT_SETTINGS;
   const passAlerts = settings.notifications.passAlerts;
   const { leadMinutes, minElevation, maxCloud, observationMode } = settings;
@@ -53,7 +53,8 @@ function usePassReminderSync() {
   );
 
   useEffect(() => {
-    if (!auth.ready || (uid && loading)) return;
+    // A profile that failed to load holds defaults: keep the reminders as they are.
+    if (!auth.ready || (uid && (loading || loadFailed))) return;
     if (!uid || !passAlerts || !reminderProfile) {
       inBackground(cancel(PASS_REMINDER_PREFIX));
       return;
@@ -74,19 +75,19 @@ function usePassReminderSync() {
       request += 1;
       subscription.remove();
     };
-  }, [auth.ready, uid, loading, passAlerts, reminderProfile]);
+  }, [auth.ready, uid, loading, loadFailed, passAlerts, reminderProfile]);
 }
 
 function useLaunchReminderSync() {
   const auth = useAuthSession();
   const uid = auth.user?.uid ?? null;
-  const { profile, loading } = useAccountProfile();
+  const { profile, loading, loadFailed } = useAccountProfile();
   const settings = profile?.settings ?? DEFAULT_ACCOUNT_SETTINGS;
   const { launchReminders, dailyPicture } = settings.notifications;
   const { leadMinutes } = settings;
 
   useEffect(() => {
-    if (!auth.ready || (uid && loading)) return;
+    if (!auth.ready || (uid && (loading || loadFailed))) return;
     let request = 0;
 
     async function sync() {
@@ -118,7 +119,7 @@ function useLaunchReminderSync() {
       request += 1;
       subscription.remove();
     };
-  }, [auth.ready, loading, uid, launchReminders, dailyPicture, leadMinutes]);
+  }, [auth.ready, loading, loadFailed, uid, launchReminders, dailyPicture, leadMinutes]);
 }
 
 function useNotificationTap() {

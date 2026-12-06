@@ -9,7 +9,10 @@ import {
   signInMethod,
 } from "@/features/auth/model/AuthService";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
+import { removeCommunityData } from "@/features/community/model/FirestoreCommunityRepository";
 import { deleteAllNotifications } from "@/features/community/model/FirestoreNotificationRepository";
+import { clearLedger } from "@/features/community/model/publishLedger";
+import { removeSightings } from "@/features/sightings/model/LocalSightingRepository";
 
 const CONFIRM_WORD = "DELETE";
 const DOCS_FAILED =
@@ -28,12 +31,23 @@ function currentMethod(): Method {
   }
 }
 
-// The community inbox is an account document too; a failure keeps the account like any other.
-function inboxCleared(uid: string): Promise<boolean> {
-  return deleteAllNotifications(uid).then(
-    () => true,
-    () => false,
-  );
+// The journal lives only on this phone. The account no longer exists by now, so a
+// failure here has nothing left to report to.
+async function journalCleared(uid: string): Promise<void> {
+  await removeSightings(uid).catch(() => undefined);
+  await clearLedger(uid).catch(() => undefined);
+}
+
+// The community inbox and posts are account data too; a failure keeps the account like any other.
+// Posts must go while the observer is signed in, since only their author may remove them.
+async function communityCleared(uid: string): Promise<boolean> {
+  try {
+    await deleteAllNotifications(uid);
+    await removeCommunityData(uid);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function useDeleteAccountViewModel() {
@@ -99,11 +113,10 @@ export function useDeleteAccountViewModel() {
       if (method === "google" && !(await reauthenticateWithGoogle())) return;
 
       // Firestore rules need the user signed in, so the data goes first. If it
-      // cannot be removed, stop and keep the account so nothing is orphaned. The
-      // inbox goes first: it only holds other people's alerts, so losing it is
-      // harmless when a later step fails.
+      // cannot be removed, stop and keep the account so nothing is orphaned.
+      // Submitting again carries on with what is left.
       if (
-        !(await inboxCleared(user.uid)) ||
+        !(await communityCleared(user.uid)) ||
         (await deleteAccountDocs(user.uid)).error
       ) {
         setError(DOCS_FAILED);
@@ -111,6 +124,8 @@ export function useDeleteAccountViewModel() {
       }
       try {
         await deleteAccount();
+        // Only once the account is gone: a failed delete must not cost the journal.
+        await journalCleared(user.uid);
       } catch {
         // Submitting again reauthenticates, finds no documents and retries the delete.
         setError(ACCOUNT_FAILED);
@@ -141,5 +156,6 @@ export function useDeleteAccountViewModel() {
     changeConfirmText,
     changePassword,
     submit,
+    confirmWord: CONFIRM_WORD,
   };
 }

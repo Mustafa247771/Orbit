@@ -15,6 +15,7 @@ type AuthFormProps = {
   mode: AuthMode;
   action: string;
   fields: AuthFields;
+  nameMax: number;
   errors: AuthFieldErrors;
   error: string | null;
   notice: string | null;
@@ -35,6 +36,7 @@ export function AuthForm({
   mode,
   action,
   fields,
+  nameMax,
   errors,
   error,
   notice,
@@ -49,6 +51,7 @@ export function AuthForm({
   onSubmit,
   onGoogle,
 }: AuthFormProps) {
+  const emailInput = useRef<TextInputInstance>(null);
   const passwordInput = useRef<TextInputInstance>(null);
   const confirmationInput = useRef<TextInputInstance>(null);
   const reset = mode === "reset";
@@ -71,7 +74,26 @@ export function AuthForm({
         </View>
       ) : null}
 
+      {signup ? (
+        <TextField
+          label="Display name"
+          placeholder="Shown to others in Community"
+          value={fields.name}
+          onChangeText={(value) => onChangeField("name", value)}
+          error={errors.name}
+          autoCapitalize="words"
+          autoComplete="name"
+          textContentType="name"
+          maxLength={nameMax}
+          editable={!busy}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => emailInput.current?.focus()}
+        />
+      ) : null}
+
       <TextField
+        ref={emailInput}
         label="Email"
         placeholder="you@example.com"
         value={fields.email}

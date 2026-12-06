@@ -1,6 +1,3 @@
-import { useSyncExternalStore } from "react";
-import { useReducedMotion } from "react-native-reanimated";
-
 import { enqueueByKey } from "@/core/async/keyedQueue";
 import { readJson, writeJson } from "@/core/storage/jsonFile";
 import {
@@ -48,7 +45,8 @@ export function updateDevicePreferences(patch: Partial<DevicePreferences>): void
   if (store.loaded) void save().catch(() => undefined); // the setting still applies for this session
 }
 
-function subscribe(listener: () => void): () => void {
+/** Calls `listener` after every change; returns the function that stops it. */
+export function subscribeDevicePreferences(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -57,25 +55,11 @@ export function getDevicePreferences(): DevicePreferences {
   return store.preferences;
 }
 
-function getLoaded(): boolean {
-  return store.loaded;
-}
-
-export function useDevicePreferences(): DevicePreferences {
-  return useSyncExternalStore(subscribe, getDevicePreferences, getDevicePreferences);
-}
-
 /** False until the saved file has been read, so nothing acts on the defaults. */
-export function usePreferencesLoaded(): boolean {
-  return useSyncExternalStore(subscribe, getLoaded, getLoaded);
+export function isDevicePreferencesLoaded(): boolean {
+  return store.loaded;
 }
 
 export function hapticsEnabled(): boolean {
   return store.preferences.haptics;
-}
-
-/** True when the system or the in-app setting asks for less motion. */
-export function useReduceMotion(): boolean {
-  const system = useReducedMotion();
-  return useDevicePreferences().reduceMotion || system;
 }

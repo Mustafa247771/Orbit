@@ -2,7 +2,7 @@ import { View } from "react-native";
 import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
 
 import colors from "@/theme/colors";
-import type { ObserverView } from "../model/communityViews";
+import type { ConstellationView } from "../viewmodels/communityViews";
 
 const POINTS = [
   { x: 54, y: 84, tint: colors.violet },
@@ -11,19 +11,8 @@ const POINTS = [
   { x: 310, y: 29, tint: colors.mint },
 ];
 
-type ObserverConstellationProps = {
-  observers: readonly ObserverView[];
-  moreObservers: number;
-};
-
 /** Up to four observers drawn as stars joined by dotted lines, plus a "+N more" count. */
-export function ObserverConstellation({
-  observers,
-  moreObservers,
-}: ObserverConstellationProps) {
-  const visible = observers.slice(0, POINTS.length);
-  const more = moreObservers + Math.max(0, observers.length - POINTS.length);
-
+export function ObserverConstellation({ stars, summary, more }: ConstellationView) {
   return (
     <View className="mx-5 mt-4 aspect-[360/154]">
       <Svg
@@ -31,12 +20,7 @@ export function ObserverConstellation({
         height="100%"
         viewBox="0 0 360 154"
         accessible
-        accessibilityLabel={`Community observers: ${visible
-          .map(
-            (observer) =>
-              `${observer.name}${observer.online ? ", online" : ", offline"}`,
-          )
-          .join(", ")}`}
+        accessibilityLabel={summary}
       >
         <G fill="none" stroke={colors.edge.DEFAULT} strokeWidth={0.8}>
           <Path d="M-12 132Q180-21 372 132" />
@@ -55,7 +39,7 @@ export function ObserverConstellation({
           <Path d="M190 13v8m-4-4h8M17 40v6m-3-3h6" stroke={colors.haze} />
         </G>
 
-        {visible.map((observer, index) => {
+        {stars.map((observer, index) => {
           const point = POINTS[index];
 
           return (
@@ -98,15 +82,13 @@ export function ObserverConstellation({
                 fontSize={10}
                 fill={colors.haze}
               >
-                {observer.name.length > 12
-                  ? `${observer.name.slice(0, 11)}…`
-                  : observer.name}
+                {observer.name}
               </SvgText>
             </G>
           );
         })}
 
-        {more > 0 && (
+        {more !== null && (
           <SvgText
             x={180}
             y={150}
@@ -114,7 +96,7 @@ export function ObserverConstellation({
             fontSize={9}
             fill={colors.mist}
           >
-            +{more} more
+            {more}
           </SvgText>
         )}
       </Svg>

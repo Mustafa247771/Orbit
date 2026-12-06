@@ -4,7 +4,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { selectionHaptic, useReduceMotion } from "@/core/preferences";
+import { selectionHaptic } from "@/core/preferences";
+import { useReduceMotion } from "@/viewmodels/useReduceMotion";
 import colors from "@/theme/colors";
 
 const TRAVEL = 20;

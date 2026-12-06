@@ -1,29 +1,29 @@
 import { useEffect, useState } from "react";
 import * as Location from "expo-location";
 import { DeviceMotion } from "expo-sensors";
+import { Platform } from "react-native";
 import { ensureLocationPermission } from "@/core/location/location";
-import {
-  NO_HEADING,
-  readHeading,
-  smoothElevation,
-  smoothHeading,
-  type Heading,
-} from "../model/sensors";
+import { cameraAxes, smoothAxes, type Axes } from "../model/pointing";
+import { declinationFrom, readHeading } from "../model/sensors";
 
 export type SensorState = "checking" | "active" | "unavailable" | "denied";
 
-const MOTION_INTERVAL_MS = 150;
+const MOTION_INTERVAL_MS = 100;
 const SENSOR_TIMEOUT_MS = 8000;
 
 export function useDeviceOrientation() {
-  const [heading, setHeading] = useState<Heading>(NO_HEADING);
-  const [elevation, setElevation] = useState<number | null>(null);
+  const [axes, setAxes] = useState<Axes | null>(null);
+  const [declination, setDeclination] = useState<number | null>(null);
+  const [calibrated, setCalibrated] = useState(false);
   const [sensorState, setSensorState] = useState<SensorState>("checking");
 
   useEffect(() => {
     let active = true;
     let motion: { remove: () => void } | undefined;
     let compass: { remove: () => void } | undefined;
+    let hasDeclination = false;
+    // On iOS, yaw 0 means the device x axis (not its top) points north.
+    const alphaOffset = Platform.OS === "ios" ? Math.PI / 2 : 0;
 
     async function start() {
       if (!(await DeviceMotion.isAvailableAsync())) return "unavailable";
@@ -33,13 +33,20 @@ export function useDeviceOrientation() {
       if (!active) return "checking";
       DeviceMotion.setUpdateInterval(MOTION_INTERVAL_MS);
       motion = DeviceMotion.addListener(({ rotation }) => {
-        if (rotation && Number.isFinite(rotation.beta))
-          setElevation((current) => smoothElevation(current, rotation.beta));
+        const next = rotation && cameraAxes(rotation, alphaOffset);
+        if (next) setAxes((current) => smoothAxes(current, next));
       });
+      // The compass heading follows the phone's top edge, so it is never used
+      // as the pointing direction: only for declination and calibration.
       const watch = await Location.watchHeadingAsync(
         (reading) => {
-          setHeading((current) => smoothHeading(current, readHeading(reading)));
-          setSensorState("active");
+          const next = declinationFrom(reading);
+          if (next !== null) {
+            hasDeclination = true;
+            setDeclination(next);
+          }
+          setCalibrated(readHeading(reading).calibrated);
+          if (hasDeclination) setSensorState("active");
         },
         () => setSensorState("unavailable"),
       );
@@ -66,7 +73,7 @@ export function useDeviceOrientation() {
   // Without both readings soon, the screen falls back to numeric bearings.
   const waiting =
     (sensorState === "checking" || sensorState === "active") &&
-    (heading.degrees === null || elevation === null);
+    (axes === null || declination === null);
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(
@@ -76,5 +83,5 @@ export function useDeviceOrientation() {
     return () => clearTimeout(timer);
   }, [waiting]);
 
-  return { heading, elevation, sensorState };
+  return { axes, declination, calibrated, sensorState };
 }
