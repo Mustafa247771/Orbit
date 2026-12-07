@@ -12,18 +12,20 @@ export default function AchievementsScreen() {
   const vm = useAchievementsViewModel();
 
   return (
-    <StarryScreen>
-      <ScreenHeader
-        tone="gold"
-        eyebrow="Your constellation"
-        title={"Light up\nyour sky"}
-        action={{
-          icon: "share",
-          label: "Share progress",
-          onPress: vm.shareProgress,
-        }}
-      />
-
+    <StarryScreen
+      header={
+        <ScreenHeader
+          tone="gold"
+          eyebrow="Your constellation"
+          title={"Light up\nyour sky"}
+          action={{
+            icon: "share",
+            label: "Share progress",
+            onPress: vm.shareProgress,
+          }}
+        />
+      }
+    >
       {vm.loading ? (
         <StateMessage loading message="Counting your stars…" />
       ) : vm.error ? (

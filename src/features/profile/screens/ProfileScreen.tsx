@@ -89,10 +89,13 @@ export default function ProfileScreen() {
   }
 
   return (
-    <StarryScreen>
-      <ScreenHeader
-        action={{ icon: "edit", label: "Edit profile", onPress: vm.edit.open }}
-      />
+    <StarryScreen
+      header={
+        <ScreenHeader
+          action={{ icon: "edit", label: "Edit profile", onPress: vm.edit.open }}
+        />
+      }
+    >
       <ProfileHero
         name={vm.hero.name}
         handle={vm.hero.handle}

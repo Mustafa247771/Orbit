@@ -20,20 +20,24 @@ export default function PassesScreen() {
   const vm = usePassesViewModel();
 
   return (
-    <StarryScreen refresh={{ refreshing: vm.loading, onRefresh: vm.refresh }}>
-      <ScreenHeader
-        tone="cyan"
-        eyebrow={`${vm.satelliteName} · NORAD ${vm.noradId}`}
-        title={"Your sky,\ntonight."}
-      >
-        <Button
-          label={vm.location?.label ?? "Find my location"}
-          icon="location"
-          variant="outline"
+    <StarryScreen
+      refresh={{ refreshing: vm.loading, onRefresh: vm.refresh }}
+      header={
+        <ScreenHeader
           tone="cyan"
-          onPress={vm.nextLocation}
-        />
-      </ScreenHeader>
+          eyebrow={`${vm.satelliteName} · NORAD ${vm.noradId}`}
+          title={"Your sky,\ntonight."}
+        >
+          <Button
+            label={vm.location?.label ?? "Find my location"}
+            icon="location"
+            variant="outline"
+            tone="cyan"
+            onPress={vm.nextLocation}
+          />
+        </ScreenHeader>
+      }
+    >
       {vm.satellites.length > 1 ? (
         <CategoryChips
           categories={vm.satellites}

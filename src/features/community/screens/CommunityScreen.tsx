@@ -1,3 +1,4 @@
+import { cloneElement } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import {
   SafeAreaView,
@@ -42,11 +43,21 @@ function Community() {
     search,
     navigation,
   } = useCommunityViewModel();
+  const header = (
+    <CommunityHeader
+      subtitle={presence.subtitle}
+      signedIn={identity.signedIn}
+      unreadCount={notifications.unreadCount}
+      onSearch={search.open}
+      onOpenNotifications={notifications.open}
+    />
+  );
 
   return (
     <>
       <StarryScreen
         scroll={false}
+        header={header}
         overlay={
           <SafeAreaView
             edges={["bottom"]}
@@ -67,7 +78,6 @@ function Community() {
           keyExtractor={(post) => post.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            paddingTop: insets.top,
             paddingBottom: insets.bottom + 120,
           }}
           refreshControl={
@@ -80,13 +90,7 @@ function Community() {
           }
           ListHeaderComponent={
             <View className="pb-6">
-              <CommunityHeader
-                subtitle={presence.subtitle}
-                signedIn={identity.signedIn}
-                unreadCount={notifications.unreadCount}
-                onSearch={search.open}
-                onOpenNotifications={notifications.open}
-              />
+              {cloneElement(header, { part: "title" })}
               <ObserverConstellation {...presence.constellation} />
               <FormMessage className="mx-5 mt-2">{presence.error}</FormMessage>
               <View className="mx-5 mt-5">

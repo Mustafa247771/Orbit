@@ -31,7 +31,7 @@ type SavedFile = {
 };
 
 const FILE_NAME = "celestrak-catalogue.json";
-const GROUP_TTL_MS = 2 * 60 * 60 * 1000;
+export const GROUP_TTL_MS = 2 * 60 * 60 * 1000;
 const TYPES_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_STALE_MS = 48 * 60 * 60 * 1000;
 const RETRY_DELAY_MS = 5 * 60_000;
@@ -159,6 +159,7 @@ function retryDelay(failure: unknown) {
 
 async function update(retry: boolean): Promise<CatalogueSnapshot> {
   await readCached();
+  let changed = false;
   if (retry || Date.now() >= retryAt) {
     error = null;
     retryAt = 0;
@@ -167,19 +168,22 @@ async function update(retry: boolean): Promise<CatalogueSnapshot> {
         await fetchOne(key);
         dirty = true;
         revision++;
+        changed = true;
       } catch (failure) {
         const label =
           COLLECTIONS.find((item) => item.key === key)?.label ??
           "object classifications";
         error ??= failureMessage(label, failure);
         retryAt = Math.max(retryAt, Date.now() + retryDelay(failure));
-        // The server answered, so the other groups may still work; without a
-        // connection they cannot.
-        if (!serverAnswered(failure)) break;
+        // Another server error may be limited to one group, so keep going. A 403
+        // can mean CelesTrak is refusing this address, and no connection means
+        // nothing else will work either.
+        if (!serverAnswered(failure) || failure.status === 403) break;
       }
     }
   }
-  catalogue = buildCatalogue(groups, types);
+  // The globe keys on this object, so a new one would drop its orbit cache.
+  if (changed) catalogue = buildCatalogue(groups, types);
   if (dirty) {
     await persist();
   }

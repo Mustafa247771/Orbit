@@ -1,13 +1,16 @@
 import { selectionHaptic } from "@/core/preferences";
 import { useAuthSession } from "@/features/auth/viewmodels/AuthProvider";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { useCallback, useState } from "react";
+
+const NEW_SIGHTING = "/sightings/new";
 
 /** The camera and settings shortcuts, available to guests and signed-in users. */
 export function useQuickShortcuts() {
   const { canAccessAccount: signedIn } = useAuthSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wasSignedIn, setWasSignedIn] = useState(signedIn);
+  const pathname = usePathname();
 
   // Signing in or out closes the sheet, so it cannot come back with the wrong buttons.
   if (wasSignedIn !== signedIn) {
@@ -21,8 +24,10 @@ export function useQuickShortcuts() {
       return;
     }
     selectionHaptic();
-    router.push("/sightings/new");
-  }, [signedIn]);
+    // Already on the form: ask it for a photo instead of stacking a second copy.
+    if (pathname === NEW_SIGHTING) router.setParams({ capture: String(Date.now()) });
+    else router.push(NEW_SIGHTING);
+  }, [signedIn, pathname]);
 
   const openSettings = useCallback(() => {
     selectionHaptic();

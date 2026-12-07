@@ -38,15 +38,17 @@ export default function NewSightingScreen() {
   }
 
   return (
-    <StarryScreen>
-      <ScreenHeader
-        eyebrow="Observation journal"
-        title={"Keep the\nmoment."}
-        subtitle="A streak of light, a precise time and your own view of the sky."
-      >
-        <Tag dot label={vm.statusLabel} tone="gold" />
-      </ScreenHeader>
-
+    <StarryScreen
+      header={
+        <ScreenHeader
+          eyebrow="Observation journal"
+          title={"Keep the\nmoment."}
+          subtitle="A streak of light, a precise time and your own view of the sky."
+        >
+          <Tag dot label={vm.statusLabel} tone="gold" />
+        </ScreenHeader>
+      }
+    >
       <Button
         label="Open my journal"
         variant="ghost"

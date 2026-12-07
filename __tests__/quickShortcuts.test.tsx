@@ -14,11 +14,15 @@ import { RootQuickShortcuts } from "@/features/shortcuts/components/RootQuickSho
 import { useQuickShortcuts } from "@/features/shortcuts/viewmodels/useQuickShortcuts";
 
 const mockPush = jest.fn();
+const mockSetParams = jest.fn();
 let mockSignedIn = false;
 let mockPath = "/earth";
 
 jest.mock("expo-router", () => ({
-  router: { push: (...args: unknown[]) => mockPush(...args) },
+  router: {
+    push: (...args: unknown[]) => mockPush(...args),
+    setParams: (...args: unknown[]) => mockSetParams(...args),
+  },
   usePathname: () => mockPath,
 }));
 
@@ -89,6 +93,16 @@ describe("camera shortcut", () => {
 
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith("/login");
+  });
+
+  it("on the sighting form asks it for a photo instead of opening a second copy", async () => {
+    mockPath = "/sightings/new";
+    await render(<QuickShortcuts level="plain" />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Log a sighting" }));
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockSetParams).toHaveBeenCalledWith({ capture: expect.any(String) });
   });
 
   it("can leave the camera out where a screen has its own", async () => {
@@ -226,6 +240,7 @@ describe("on every screen, through the root host", () => {
     "/apod",
     "/achievements",
     "/sightings",
+    "/sightings/new",
     "/passes/25544",
     "/sky-finder/25544",
   ])("shows settings and the camera on %s", async (path) => {
@@ -252,7 +267,7 @@ describe("on every screen, through the root host", () => {
     expect(cameraButton()).toBeTruthy();
   });
 
-  it.each(["/earth", "/", "/login", "/sightings/new"])(
+  it.each(["/earth", "/", "/login"])(
     "draws nothing on %s",
     async (path) => {
       mockPath = path;

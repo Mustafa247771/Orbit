@@ -1,10 +1,10 @@
-import { Directory, File, Paths } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 
 import { enqueueByKey } from "@/core/async/keyedQueue";
 import { readJson, writeJson } from "@/core/storage/jsonFile";
 import type { NewSightingDraft, Sighting } from "./Sighting";
 import { parseSightings } from "./sightingParsing";
-import { persistPhoto } from "./persistPhoto";
+import { journalPhotoPath, persistPhoto, resolvePhotoUri } from "./persistPhoto";
 
 const INDEX = "sightings.json";
 
@@ -16,8 +16,20 @@ async function readSightings(): Promise<Sighting[]> {
     throw new Error(
       "Your sighting journal could not be read. Try again before saving a new sighting.",
     );
-  return sightings;
+  // Old records stored an absolute URI; keep only the relative part so the
+  // next write migrates them.
+  return sightings.map((sighting) => {
+    const path = journalPhotoPath(sighting.photoUri);
+    return path && path !== sighting.photoUri
+      ? { ...sighting, photoUri: path }
+      : sighting;
+  });
 }
+
+const withResolvedPhoto = (sighting: Sighting): Sighting => ({
+  ...sighting,
+  photoUri: resolvePhotoUri(sighting.photoUri),
+});
 
 export function listSightings(uid: string): Promise<Sighting[]> {
   return enqueueByKey(INDEX, async () => {
@@ -30,16 +42,18 @@ export function listSightings(uid: string): Promise<Sighting[]> {
       );
       await writeJson(INDEX, sightings);
     }
-    return sightings.filter((sighting) => sighting.ownerUid === uid);
+    return sightings
+      .filter((sighting) => sighting.ownerUid === uid)
+      .map(withResolvedPhoto);
   });
 }
 
 // Only files this journal copied into its own folder are ever deleted.
-function removePhoto(uri: string) {
-  const folder = `${new Directory(Paths.document, "sightings").uri.replace(/\/$/, "")}/`;
-  if (!uri.startsWith(folder)) return;
+function removePhoto(stored: string) {
+  const path = journalPhotoPath(stored);
+  if (!path) return;
   try {
-    const file = new File(uri);
+    const file = new File(Paths.document, path);
     if (file.exists) file.delete();
   } catch {
     // The entry is already gone; a leftover file must not bring it back.
@@ -76,6 +90,6 @@ export function saveSighting(draft: NewSightingDraft): Promise<Sighting> {
     const photoUri = await persistPhoto(sourcePhotoUri, id);
     const sighting = { ...details, id, photoUri };
     await writeJson(INDEX, [sighting, ...sightings]);
-    return sighting;
+    return withResolvedPhoto(sighting);
   });
 }

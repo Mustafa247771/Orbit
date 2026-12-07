@@ -16,6 +16,7 @@ mockModule(
   `
 import { useEffect } from "react";
 export const useFocusEffect = (fn) => useEffect(fn, [fn]);
+export const useLocalSearchParams = () => ({});
 `,
 );
 

@@ -1,7 +1,8 @@
-import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { ScreenHeader, type HeaderPart } from "@/components/ui/ScreenHeader";
 import { CommunityEmblem } from "./CommunityEmblem";
 
 type CommunityHeaderProps = {
+  part?: HeaderPart;
   subtitle: string;
   signedIn: boolean;
   unreadCount: number;
@@ -11,6 +12,7 @@ type CommunityHeaderProps = {
 
 /** Title, observer search, and for an account the notifications bell with its unread count. */
 export function CommunityHeader({
+  part,
   subtitle,
   signedIn,
   unreadCount,
@@ -19,6 +21,7 @@ export function CommunityHeader({
 }: CommunityHeaderProps) {
   return (
     <ScreenHeader
+      part={part}
       tone="violet"
       eyebrow="The shared sky"
       title="Community."

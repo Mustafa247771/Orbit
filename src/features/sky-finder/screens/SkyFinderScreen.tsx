@@ -17,14 +17,16 @@ export default function SkyFinderScreen() {
   const vm = useSkyFinderViewModel();
 
   return (
-    <StarryScreen>
-      <ScreenHeader
-        tone="cyan"
-        eyebrow={vm.eyebrow}
-        title={"Find your\nmoving star."}
-        subtitle="Point the BACK of your phone at the sky and follow the guide to your satellite."
-      />
-
+    <StarryScreen
+      header={
+        <ScreenHeader
+          tone="cyan"
+          eyebrow={vm.eyebrow}
+          title={"Find your\nmoving star."}
+          subtitle="Point the BACK of your phone at the sky and follow the guide to your satellite."
+        />
+      }
+    >
       <CategoryChips
         categories={vm.satellites}
         value={vm.selectedSatellite}

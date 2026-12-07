@@ -208,10 +208,17 @@ export async function writeAccountDoc<T>(
 
   latestWrites.set(key, done);
 
+  let awaited = done;
   let result = await done;
 
   while (result === null) {
-    result = await (latestWrites.get(key) ?? Promise.resolve(null));
+    const latest = latestWrites.get(key);
+
+    // No newer write to report: deleteAccountDocs dropped this one. Awaiting
+    // the same settled promise again would spin forever.
+    if (!latest || latest === awaited) return { synced: false, error: null };
+    awaited = latest;
+    result = await latest;
   }
   return result;
 }

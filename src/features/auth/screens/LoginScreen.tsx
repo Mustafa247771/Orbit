@@ -8,13 +8,16 @@ export default function LoginScreen() {
   const vm = useAuthViewModel();
 
   return (
-    <StarryScreen>
-      <ScreenHeader
-        eyebrow="Account access"
-        title={vm.title}
-        subtitle={vm.subtitle}
-        tone="cyan"
-      />
+    <StarryScreen
+      header={
+        <ScreenHeader
+          eyebrow="Account access"
+          title={vm.title}
+          subtitle={vm.subtitle}
+          tone="cyan"
+        />
+      }
+    >
       <AuthForm
         mode={vm.mode}
         action={vm.action}

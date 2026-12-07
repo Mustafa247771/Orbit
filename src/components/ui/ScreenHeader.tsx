@@ -14,7 +14,12 @@ type HeaderAction = {
   badge?: number;
 };
 
+/** "bar" is the back/wordmark/actions row, "title" the big title block below it. */
+export type HeaderPart = "bar" | "title";
+
 type ScreenHeaderProps = {
+  /** Render only one part; StarryScreen pins the bar and scrolls the title. */
+  part?: HeaderPart;
   title?: string;
   eyebrow?: string;
   subtitle?: ReactNode;
@@ -35,6 +40,7 @@ function goBack() {
 
 /** Top of every screen: back, orbit wordmark, optional action, then the big title. */
 export function ScreenHeader({
+  part,
   title,
   eyebrow,
   subtitle,
@@ -44,54 +50,60 @@ export function ScreenHeader({
   tone = "mint",
   children,
 }: ScreenHeaderProps) {
-  return (
-    <View>
-      <View className="relative h-14 flex-row items-center justify-between px-3">
+  const bar = (
+    <View className="relative h-14 flex-row items-center justify-between px-3">
+      <View
+        pointerEvents="none"
+        className="absolute inset-0 items-center justify-center"
+      >
         <View
-          pointerEvents="none"
-          className="absolute inset-0 items-center justify-center"
+          accessible
+          accessibilityLabel="Orbit"
+          className="flex-row items-start"
         >
-          <View
-            accessible
-            accessibilityLabel="Orbit"
-            className="flex-row items-start"
-          >
-            <Text className="font-display text-[23px] tracking-[-1px] text-ink">
-              orbit
-            </Text>
-            <Text className={`ml-0.5 text-[12px] ${textTone[tone]}`}>✦</Text>
-          </View>
-        </View>
-
-        <IconButton bare icon="back" label="Back" onPress={goBack} />
-        <View className="flex-row">
-          {secondaryAction ? <IconButton bare {...secondaryAction} /> : null}
-          {action ? <IconButton bare {...action} /> : <View className="h-11 w-11" />}
+          <Text className="font-display text-[23px] tracking-[-1px] text-ink">
+            orbit
+          </Text>
+          <Text className={`ml-0.5 text-[12px] ${textTone[tone]}`}>✦</Text>
         </View>
       </View>
 
-      {title ? (
-        <View className="flex-row items-center gap-3 px-5 pt-7">
-          <View className="flex-1 gap-3">
-            {eyebrow ? <Label tone={tone}>{eyebrow}</Label> : null}
-            <Text
-              accessibilityRole="header"
-              className="font-display text-[40px] leading-[42px] tracking-[-1.5px] text-ink"
-            >
-              {title}
-            </Text>
-            {subtitle ? (
-              <Text className="text-[15px] leading-[22px] text-muted">
-                {subtitle}
-              </Text>
-            ) : null}
-            {children ? (
-              <View className="flex-row flex-wrap gap-2">{children}</View>
-            ) : null}
-          </View>
-          {trailing}
-        </View>
-      ) : null}
+      <IconButton bare icon="back" label="Back" onPress={goBack} />
+      <View className="flex-row">
+        {secondaryAction ? <IconButton bare {...secondaryAction} /> : null}
+        {action ? <IconButton bare {...action} /> : <View className="h-11 w-11" />}
+      </View>
+    </View>
+  );
+  const heading = title ? (
+    <View className="flex-row items-center gap-3 px-5 pt-7">
+      <View className="flex-1 gap-3">
+        {eyebrow ? <Label tone={tone}>{eyebrow}</Label> : null}
+        <Text
+          accessibilityRole="header"
+          className="font-display text-[40px] leading-[42px] tracking-[-1.5px] text-ink"
+        >
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text className="text-[15px] leading-[22px] text-muted">
+            {subtitle}
+          </Text>
+        ) : null}
+        {children ? (
+          <View className="flex-row flex-wrap gap-2">{children}</View>
+        ) : null}
+      </View>
+      {trailing}
+    </View>
+  ) : null;
+
+  if (part === "bar") return bar;
+  if (part === "title") return heading;
+  return (
+    <View>
+      {bar}
+      {heading}
     </View>
   );
 }

@@ -14,6 +14,7 @@ test("every menu screen shows both shortcuts", () => {
     "/apod",
     "/achievements",
     "/sightings",
+    "/sightings/new",
     "/sky-finder/25544",
   ]) {
     assert.deepEqual(shortcutsFor(path), { settings: true, camera: true }, path);
@@ -28,8 +29,8 @@ test("Community keeps Settings only, as it has its own Log sighting button", () 
   assert.deepEqual(shortcutsFor("/community"), { settings: true, camera: false });
 });
 
-test("the globe, the auth screens and the sighting form show none", () => {
-  for (const path of ["/earth", "/", "/login", "/sightings/new"]) {
+test("the globe and the login screen show none", () => {
+  for (const path of ["/earth", "/", "/login"]) {
     assert.deepEqual(shortcutsFor(path), { settings: false, camera: false }, path);
   }
 });

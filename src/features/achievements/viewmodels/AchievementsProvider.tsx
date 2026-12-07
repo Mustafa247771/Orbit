@@ -88,6 +88,7 @@ export function AchievementsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!uid || !profileReady) return;
     let cancelled = false;
+    let shown = false;
 
     async function evaluate(currentUid: string) {
       const read = await readAchievements(currentUid);
@@ -117,6 +118,7 @@ export function AchievementsProvider({ children }: { children: ReactNode }) {
 
       setProblem(saveFailed || !complete ? { uid: currentUid, message: PARTIAL } : null);
       setProgress({ uid: currentUid, badges: result.badges, earned: result.earned, stats });
+      shown = true;
 
       const fresh = saved.filter((id) => !notified.current.has(`${currentUid}/${id}`));
       const alert = alertsOn.current ? badgeAlert(fresh) : null;
@@ -131,7 +133,15 @@ export function AchievementsProvider({ children }: { children: ReactNode }) {
       );
     }
 
-    const next = createTrailingThrottle(() => evaluate(uid), THROTTLE_MS);
+    // The throttle swallows failures; without a problem set, a failed first run
+    // would leave the screen loading with no retry button.
+    const next = createTrailingThrottle(
+      () =>
+        evaluate(uid).catch(() => {
+          if (!cancelled && !shown) setProblem({ uid, message: LOAD_FAILED });
+        }),
+      THROTTLE_MS,
+    );
     throttle.current = next;
     next.trigger();
     const subscription = AppState.addEventListener("change", (state) => {

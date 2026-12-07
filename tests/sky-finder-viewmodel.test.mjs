@@ -56,10 +56,12 @@ mockModule(
 mockModule(
   "@/core/satellites/CatalogueRepository",
   `const record = id => ({ id, OBJECT_NAME: "SAT " + id });
+export const GROUP_TTL_MS = 2 * 60 * 60 * 1000;
 export const readCached = async () => {
   const state = globalThis.skyVmTest;
   return {
     catalogue: {
+      updatedAt: state.updatedAt,
       objects: state.cached.map(id => ({ id, name: "SAT " + id, elements: record(id) })),
       brightIds: state.bright,
     },
@@ -124,6 +126,7 @@ async function open(overrides) {
     haptics: [],
     fixes: 0,
     cameraAsks: 0,
+    updatedAt: Date.now(),
     ...overrides,
   });
   const hook = mountHook(useSkyFinderViewModel);
@@ -169,7 +172,7 @@ test("selecting a satellite sets the route param, which drives the target", asyn
   hook.unmount();
 });
 
-test("nearest mode targets the closest satellite above, asking only for its elements", async () => {
+test("nearest mode targets the closest satellite above from the cached catalogue, with no fetch", async () => {
   const { hook, vm } = await open({
     id: "nearest",
     cached: [25544, 100, 200, 300],
@@ -185,7 +188,8 @@ test("nearest mode targets the closest satellite above, asking only for its elem
   assert.equal(vm.eyebrow, "SAT 200 · NORAD 200");
   assert.equal(vm.selectedSatellite, "nearest");
   assert.equal(vm.target.azimuth, "270° W");
-  assert.deepEqual(state.requests, [200]);
+  assert.equal(vm.dataState, "Live orbital calculation");
+  assert.deepEqual(state.requests, []);
   hook.unmount();
 });
 
@@ -199,7 +203,32 @@ test("a failed tracking read still finds the nearest bright satellite", async ()
   });
   assert.equal(vm.targetName, "SAT 200");
   // The ISS was missing from the cache, so it alone was fetched for comparison.
-  assert.deepEqual(state.requests, [25544, 200]);
+  assert.deepEqual(state.requests, [25544]);
+  hook.unmount();
+});
+
+test("nearest mode with an old catalogue shows the bearing, marked as cached, without fetching", async () => {
+  // Past the 48 hours after which getElements would refuse the cached copy.
+  const { hook, vm } = await open({
+    id: "nearest",
+    updatedAt: Date.now() - 72 * 3_600_000,
+    cached: [25544, 200],
+    bright: [200],
+    sky: { 25544: look(90, 30, 900), 200: look(270, 50, 500) },
+  });
+  assert.equal(vm.targetName, "SAT 200");
+  assert.equal(vm.target.azimuth, "270° W");
+  assert.equal(vm.dataState, "Using cached orbital data");
+  assert.deepEqual(state.requests, []);
+
+  // A new nearest target is still taken from the cache, not fetched.
+  state.sky = { 25544: look(90, 30, 100), 200: look(270, 50, 500) };
+  await new Promise((resolve) => setTimeout(resolve, 5100));
+  const next = await settle(hook);
+  assert.equal(next.targetName, "ISS");
+  assert.equal(next.target.azimuth, "90° E");
+  assert.equal(next.dataState, "Using cached orbital data");
+  assert.deepEqual(state.requests, []);
   hook.unmount();
 });
 
