@@ -78,6 +78,12 @@
           "locationWhenInUsePermission": "Allow Orbit to attach your observing location to a sighting and save your observing locations."
         }
       ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Allow Orbit to use your phone's motion sensors to point you toward satellites."
+        }
+      ],
       "expo-notifications",
       "expo-status-bar",
       "expo-web-browser",
