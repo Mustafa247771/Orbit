@@ -41,6 +41,7 @@ import {
   makePost,
   todayStart,
 } from "./feedPaging";
+import { withTimeout } from "@/core/async/withTimeout";
 import { errorCode } from "@/core/errors/errorCode";
 import { getDb } from "@/core/firebase/firestore";
 
@@ -319,9 +320,13 @@ export async function report(
   });
 }
 
+// A stalled count would otherwise keep the achievements refresh waiting for good.
+const COUNT_TIMEOUT_MS = 8000;
+
 export async function countPostsByAuthor(uid: string): Promise<number> {
-  const snapshot = await getCountFromServer(
-    query(collection(getDb(), "posts"), where("authorUid", "==", uid)),
+  const snapshot = await withTimeout(
+    getCountFromServer(query(collection(getDb(), "posts"), where("authorUid", "==", uid))),
+    COUNT_TIMEOUT_MS,
   );
   return snapshot.data().count;
 }

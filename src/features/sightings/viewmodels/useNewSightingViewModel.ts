@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { isPermissionBlocked } from "@/core/errors/permissionBlocked";
@@ -235,6 +236,16 @@ export function useNewSightingViewModel() {
       setBusyAction(null);
     }
   }
+
+  // The corner camera shortcut, pressed on this screen, sets a new `capture` value.
+  const { capture } = useLocalSearchParams<{ capture?: string }>();
+  const handledCapture = useRef(capture);
+  useEffect(() => {
+    if (!capture || capture === handledCapture.current) return;
+    handledCapture.current = capture;
+    void choose("camera");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per new capture value
+  }, [capture]);
 
   const saving = busyAction === "save";
 

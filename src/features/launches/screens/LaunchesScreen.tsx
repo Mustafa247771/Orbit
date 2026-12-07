@@ -23,22 +23,23 @@ export default function LaunchesScreen() {
   return (
     <StarryScreen
       refresh={{ refreshing: vm.refreshing, onRefresh: vm.refresh }}
+      header={
+        <ScreenHeader
+          tone="cyan"
+          eyebrow="Mission control"
+          title={"The next\nignition."}
+          action={{
+            icon: "refresh",
+            label: "Refresh launches",
+            onPress: vm.refresh,
+          }}
+        >
+          {vm.sourceTag ? (
+            <Tag dot label={vm.sourceTag.label} tone={vm.sourceTag.tone} />
+          ) : null}
+        </ScreenHeader>
+      }
     >
-      <ScreenHeader
-        tone="cyan"
-        eyebrow="Mission control"
-        title={"The next\nignition."}
-        action={{
-          icon: "refresh",
-          label: "Refresh launches",
-          onPress: vm.refresh,
-        }}
-      >
-        {vm.sourceTag ? (
-          <Tag dot label={vm.sourceTag.label} tone={vm.sourceTag.tone} />
-        ) : null}
-      </ScreenHeader>
-
       <FormMessage tone="gold" className="mx-5 mt-3 text-center">
         {vm.linkNotice}
       </FormMessage>

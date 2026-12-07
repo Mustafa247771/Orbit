@@ -44,7 +44,7 @@ async function prepareChannel(): Promise<void> {
     await setNotificationChannelAsync(CHANNEL_ID, {
       name: "Orbit reminders",
       importance: AndroidImportance.HIGH,
-      sound: "default",
+      // No `sound` here: on a channel it names a bundled file; omitted, Android plays its default sound.
     });
   }
 }

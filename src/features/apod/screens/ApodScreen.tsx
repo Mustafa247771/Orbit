@@ -29,13 +29,15 @@ export default function ApodScreen() {
       <StarryScreen
         scrollRef={scrollRef}
         refresh={vm.refresh}
+        header={
+          <ScreenHeader
+            tone="cyan"
+            eyebrow="Astronomy picture of the day"
+            title="APOD"
+            action={{ icon: "bookmark", label: "Saved pictures", onPress: vm.openSaved }}
+          />
+        }
       >
-        <ScreenHeader
-          tone="cyan"
-          eyebrow="Astronomy picture of the day"
-          title="APOD"
-          action={{ icon: "bookmark", label: "Saved pictures", onPress: vm.openSaved }}
-        />
         <WeekStrip {...vm.strip} />
         <FormMessage className="mx-5 mt-3">{vm.notices.date}</FormMessage>
 

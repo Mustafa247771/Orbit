@@ -7,6 +7,7 @@ import {
 import { fromSatelliteElements } from "@/core/orbit/propagate";
 import { getElements } from "@/core/satellites/CatalogueRepository";
 import { ISS_ID, nextRise } from "../model/targets";
+import type { Ephemeris } from "./useNearestSatellite";
 
 const BEARING_REFRESH_MS = 1000;
 
@@ -23,6 +24,8 @@ type Tracked = {
 export function useSatelliteBearing(
   noradId: number | null,
   observer: ObserverLocation | null,
+  // Nearest mode hands over the elements it chose from, so no per-target fetch.
+  preloaded: Ephemeris | null = null,
 ) {
   const [tracked, setTracked] = useState<Tracked | null>(null);
 
@@ -32,7 +35,7 @@ export function useSatelliteBearing(
     let timer: ReturnType<typeof setInterval> | undefined;
 
     async function start(id: number, location: ObserverLocation) {
-      const ephemeris = await getElements(id);
+      const ephemeris = preloaded ?? (await getElements(id));
       if (!active) return;
       const satellite = fromSatelliteElements(ephemeris.elements);
       const dataState = ephemeris.stale
@@ -79,7 +82,7 @@ export function useSatelliteBearing(
       active = false;
       clearInterval(timer);
     };
-  }, [noradId, observer]);
+  }, [noradId, observer, preloaded]);
 
   // Keyed by id so the previous satellite never shows under the new choice.
   const own = tracked?.id === noradId ? tracked : null;

@@ -22,11 +22,13 @@ export default function JournalScreen() {
     ]);
 
   return (
-    <StarryScreen>
-      <ScreenHeader eyebrow="Observation journal" title={"Your\nsightings."}>
-        <Tag dot label={vm.countLabel} tone="cyan" />
-      </ScreenHeader>
-
+    <StarryScreen
+      header={
+        <ScreenHeader eyebrow="Observation journal" title={"Your\nsightings."}>
+          <Tag dot label={vm.countLabel} tone="cyan" />
+        </ScreenHeader>
+      }
+    >
       <FormMessage className="mx-5 mt-4 text-center">{vm.error}</FormMessage>
       {vm.loading ? <StateMessage loading message="Opening your journal…" /> : null}
       {vm.empty ? (

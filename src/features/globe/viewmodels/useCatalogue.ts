@@ -2,7 +2,7 @@ import * as catalogueRepository from "@/core/satellites/CatalogueRepository";
 import type { CatalogueSnapshot } from "@/core/satellites/catalogueTypes";
 import { timeAgo } from "@/core/time/timeAgo";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { catalogueNotice } from "../model/catalogueNotice";
@@ -17,13 +17,15 @@ export function useCatalogue() {
   const [refreshing, setRefreshing] = useState(true);
   const [cacheClock, setCacheClock] = useState(() => Date.now());
   const [attempt, setAttempt] = useState(0);
+  // The last "Try again" a load has used, so a retry forces one refresh only.
+  const handledAttempt = useRef(0);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       let running = false;
 
-      const load = async (retry = false) => {
+      const load = async () => {
         if (
           !active ||
           running ||
@@ -32,6 +34,8 @@ export function useCatalogue() {
           return;
 
         running = true;
+        const retry = attempt > handledAttempt.current;
+        handledAttempt.current = attempt;
 
         try {
           const saved = await catalogueRepository.readCached();
@@ -57,7 +61,7 @@ export function useCatalogue() {
         }
       };
 
-      void load(attempt > 0);
+      void load();
 
       const timer = setInterval(() => {
         if (AppState.currentState === "active") {

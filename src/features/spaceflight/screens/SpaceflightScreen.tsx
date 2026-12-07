@@ -21,22 +21,23 @@ export default function SpaceflightScreen() {
   return (
     <StarryScreen
       refresh={{ refreshing: vm.refreshing, onRefresh: vm.refresh }}
+      header={
+        <ScreenHeader
+          tone="cyan"
+          eyebrow="Spaceflight news"
+          title={"Signal from\nthe frontier."}
+          action={
+            vm.canSave
+              ? {
+                  icon: "bookmark",
+                  label: "Saved articles",
+                  onPress: () => vm.setSavedOpen(true),
+                }
+              : undefined
+          }
+        />
+      }
     >
-      <ScreenHeader
-        tone="cyan"
-        eyebrow="Spaceflight news"
-        title={"Signal from\nthe frontier."}
-        action={
-          vm.canSave
-            ? {
-                icon: "bookmark",
-                label: "Saved articles",
-                onPress: () => vm.setSavedOpen(true),
-              }
-            : undefined
-        }
-      />
-
       <NewsTicker headlines={vm.headlines} />
       <CategoryChips
         categories={vm.categories}

@@ -143,20 +143,18 @@ async function freshRepository() {
 
 afterEach(() => mock.timers.reset());
 
-test("a 403 on one group does not stop the others; only that group is retried after 30 minutes", async () => {
+test("a 403 stops the round; every due group is retried after 30 minutes", async () => {
   mock.timers.enable({ apis: ["Date"], now: START });
   const repository = await freshRepository();
   celestrak({ visual: blocked });
   const first = requests.length;
+  const written = writes.length;
 
   const result = await repository.refresh();
-  assert.deepEqual(asked(first), [...ALL_GROUPS, "types"]);
+  assert.deepEqual(asked(first), ["visual"]);
   assert.match(result.error, /no newer bright objects data yet/);
-  assert.deepEqual(
-    result.catalogue.objects.map((object) => object.id).sort(),
-    [202, 203, 204, 205],
-  );
-  assert.deepEqual(Object.keys(writes.at(-1).groups), ALL_GROUPS.slice(1));
+  assert.equal(result.catalogue, null);
+  assert.equal(writes.length, written);
   assert.equal(repository.needsRefresh(), false);
 
   celestrak();
@@ -169,7 +167,7 @@ test("a 403 on one group does not stop the others; only that group is retried af
   mock.timers.tick(1);
   assert.equal(repository.needsRefresh(), true);
   const retried = await repository.refresh();
-  assert.deepEqual(asked(count), ["visual"]);
+  assert.deepEqual(asked(count), [...ALL_GROUPS, "types"]);
   assert.equal(retried.error, null);
   assert.equal(retried.catalogue.objects.length, 5);
 });
@@ -229,4 +227,34 @@ test("a failed connection stops after the first group and is retried in 5 minute
   assert.equal(repository.needsRefresh(), false);
   mock.timers.tick(1);
   assert.equal(repository.needsRefresh(), true);
+});
+
+test("a refresh that downloads nothing keeps the same catalogue object", async () => {
+  mock.timers.enable({ apis: ["Date"], now: START });
+  const repository = await freshRepository();
+  celestrak();
+  const loaded = (await repository.refresh()).catalogue;
+  assert.equal(loaded.objects.length, 5);
+
+  // Nothing is due yet.
+  assert.equal((await repository.refresh()).catalogue, loaded);
+  assert.equal((await repository.refresh(true)).catalogue, loaded);
+
+  // Offline once the groups are due.
+  mock.timers.tick(2 * 60 * 60_000);
+  response = async () => {
+    throw new Error("offline");
+  };
+  assert.equal((await repository.refresh()).catalogue, loaded);
+
+  // CelesTrak refusing, then still inside the 30-minute cooldown.
+  celestrak({ visual: blocked });
+  assert.equal((await repository.refresh(true)).catalogue, loaded);
+  assert.equal((await repository.refresh()).catalogue, loaded);
+
+  // New data does give a new object.
+  celestrak();
+  const updated = (await repository.refresh(true)).catalogue;
+  assert.notEqual(updated, loaded);
+  assert.equal(updated.objects.length, 5);
 });

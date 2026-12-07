@@ -97,8 +97,8 @@ export function useEarthViewModel() {
 
     return item ? summary(item) : null;
   }, [selectedId, catalogue]);
-  // The corner shortcuts step aside for the star menu and a selected object.
-  const quickActionsHidden = menu.menuOpen || selected !== null;
+  // The corner shortcuts step aside for a selected object's details sheet.
+  const quickActionsHidden = selected !== null;
   // Only a satellite gets its own 3D model; its dot is hidden while it shows.
   const focusedPayload =
     selected?.kind === "payload"

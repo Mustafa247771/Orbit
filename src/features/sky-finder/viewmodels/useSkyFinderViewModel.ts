@@ -31,6 +31,7 @@ export function useSkyFinderViewModel() {
   const { bearing, name, riseAt, dataState, error } = useSatelliteBearing(
     noradId,
     observer,
+    nearestMode ? nearest.ephemeris : null,
   );
   const { axes, declination, calibrated, sensorState } = useDeviceOrientation();
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
